@@ -275,6 +275,35 @@ function entryCostBytes(entry: EntryDto): number {
 const MAX_SINGLE_ENTRY_BYTES = 256 * 1024;
 const ENTRY_TRUNCATE_MARKER = "…（快照体量超预算：本条内容已截断，完整内容见会话详情/工具结果）";
 
+/** 快照面单图字节上限（images 盲区补丁，2026-11-16 GPT 会话历史加载卡住事故）：
+ * user 上传/工具下行 images 是 dataURL 数组——capEntryBytes 只砍顶层字符串
+ * 字段，数组整体绕过单条硬顶（事故现场：user entry 2.4MB PNG dataURL 整帧
+ * 下发 → WKWebView 主线程卡死 → WS 重连风暴 → 「无法加载历史」循环）。同步
+ * 组装面无法压图（sharp 异步）：超限单图替换为省略标记（图位保留、结构
+ * 保留）；缩略治理归落库/迁移层（图片治理批 TR-315 同哲学——wire 面只做
+ * 保底不挡业务）。 */
+const MAX_SINGLE_IMAGE_BYTES = 96 * 1024;
+const IMAGE_OMITTED_NOTE = (kb: number) =>
+  `[image omitted: ${kb}KB 超 wire 单图预算——原图在会话库，可让助手用 read 工具重新展示]`;
+
+/** images 数组内超限 dataURL → 省略标记（同步、无损结构）；条目本就不携图或缺省
+ * 形态零触碰（additive 缺省兼容）。 */
+function capImagesBytes(entry: EntryDto): { entry: EntryDto; shrunk: boolean } {
+  const images = (entry as { images?: readonly unknown[] }).images;
+  if (!Array.isArray(images) || images.length === 0) return { entry, shrunk: false };
+  let shrunk = false;
+  const next = images.map((url) => {
+    if (typeof url !== "string" || Buffer.byteLength(url, "utf8") <= MAX_SINGLE_IMAGE_BYTES) return url;
+    shrunk = true;
+    return IMAGE_OMITTED_NOTE(Math.round(Buffer.byteLength(url, "utf8") / 1024));
+  });
+  if (!shrunk) return { entry, shrunk: false };
+  return {
+    entry: { ...(entry as unknown as Record<string, unknown>), images: next } as unknown as EntryDto,
+    shrunk: true,
+  };
+}
+
 /** 把超顶条目压进 maxBytes：逐轮砍最长顶层字符串字段（最多 4 轮）。 */
 function capEntryBytes(entry: EntryDto, maxBytes: number): { entry: EntryDto; bytes: number; shrunk: boolean } {
   let bytes = entryCostBytes(entry);
@@ -315,11 +344,13 @@ function byteTailNewest(
   const kept: EntryDto[] = [];
   let shrunk = false;
   for (let i = entries.length - 1; i >= 0; i--) {
-    const capped = capEntryBytes(entries[i]!, maxEntryBytes);
+    // images 盲区补丁：先处理图位（数组不走 capEntryBytes 的字符串字段扫描）
+    const cappedImages = capImagesBytes(entries[i]!);
+    const capped = capEntryBytes(cappedImages.entry, maxEntryBytes);
     if (kept.length > 0 && used + capped.bytes > budgetBytes) break;
     kept.push(capped.entry);
     used += capped.bytes;
-    shrunk = shrunk || capped.shrunk;
+    shrunk = shrunk || capped.shrunk || cappedImages.shrunk;
   }
   kept.reverse();
   return { entries: kept, usedBytes: used, shrunk };

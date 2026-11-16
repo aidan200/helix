@@ -173,6 +173,70 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
     expect(String((giant as { result?: string }).result)).toContain("已截断");
   });
 
+  // ── images 盲区补丁（GPT 会话历史加载卡住事故，2026-11-16）───
+  // 事故现场（用户会话 4c4d3ebf「游戏UI分阶段设计与模型看图测试」）：user
+  // entry.images=[2.4MB PNG dataURL]（3032×1584，旧版前端未压缩上传）。
+  // capEntryBytes 只砍「顶层字符串字段」——images 是数组，2.4MB 整条绕过
+  // MAX_SINGLE_ENTRY_BYTES 硬顶 → loadHistory 分页整帧下发 → Tauri
+  // WKWebView（JSC）主线程 parse+<img> 大图解码长阻塞 → WS 被断 → 重连
+  // → 快照重发重置已加载历史 → 「无法加载历史，会卡住」循环（daemon 日志
+  // 11:08-11:10 重连风暴实证；daemon 端快照/分页毫秒级健康）。
+  test("user entry 携带超大 images（2.4MB dataURL）→ 快照/分页下发面省略大图（不整帧下发）", () => {
+    const bigPng = `data:image/png;base64,${"A".repeat(2400 * KB)}`;
+    const smallJpg = `data:image/jpeg;base64,${"B".repeat(30 * KB)}`;
+    const view = {
+      session: {
+        sessionId: "s-img",
+        createdAt: new Date(0).toISOString(),
+        entries: [
+          {
+            id: "e-img",
+            role: "user" as const,
+            text: "看这张 UI 截图",
+            turnId: "t1",
+            isSteer: false,
+            instanceId: "main",
+            createdAt: new Date(1000).toISOString(),
+            images: [bigPng, smallJpg],
+          },
+        ],
+        turns: [],
+        pendingSteer: [],
+        mainInstanceId: "main",
+      },
+      toolCalls: [],
+    } as unknown as SessionStateView;
+    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    expect(JSON.stringify(dto).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
+    const imgEntry = dto.entries.find((e) => e.id === "e-img") as unknown as { images?: string[] };
+    expect(imgEntry).toBeDefined(); // 条目仍在（结构保留）
+    const imgs = imgEntry!.images ?? [];
+    expect(imgs).toHaveLength(2); // 数组结构保留（图位不丢）
+    // 小图直通、大图替换为省略标记（不再下发 2.4MB dataURL）
+    expect(imgs[1]).toBe(smallJpg);
+    expect(imgs[0]).not.toContain("base64");
+    expect(imgs[0]).toContain("image omitted");
+    // 分页路径同口径：后续条目做游标翻页，e-img 的大图同样被省略
+    const later = {
+      id: "e-after",
+      role: "assistant" as const,
+      text: "回图",
+      turnId: "t1",
+      isSteer: false,
+      instanceId: "main",
+      createdAt: new Date(2000).toISOString(),
+    };
+    const view2 = {
+      ...view,
+      session: { ...view.session, entries: [...view.session.entries, later] },
+    } as unknown as SessionStateView;
+    const page = historyPage(view2, "e-after", 50);
+    const pageImg = page.entries.find((e) => e.id === "e-img") as unknown as { images?: string[] };
+    expect(pageImg?.images?.[0]).toContain("image omitted");
+    expect(pageImg?.images?.[1]).toBe(smallJpg);
+    expect(JSON.stringify(page).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
+  });
+
   test("小会话零截断：预算内通道不带 truncated 键（additive 缺省兼容）", () => {
     const view = {
       session: {
