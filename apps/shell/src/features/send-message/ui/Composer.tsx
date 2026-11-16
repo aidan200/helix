@@ -21,6 +21,7 @@ import { useToast } from "@/shared/ui/Toast";
 import { selectCanSend, selectIsGenerating, useSession } from "@/entities/session/SessionContext";
 import { selectActiveRunState } from "@/entities/session/model/topology";
 import { useComposerVoice } from "../model/useComposerVoice";
+import { compressAttachment } from "../model/compressAttachment";
 import { cn } from "@/shared/lib/cn";
 
 /** textarea 自动增高上限（px；≈7 行），超出后 overflow-y 内滚。 */
@@ -85,7 +86,7 @@ export interface ComposerHandle {
 const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ footEnd }, ref) {
   const { t } = useI18n();
   const toast = useToast();
-  const { state, setDraft, submit, abort, attachImages, removeAttachment } = useSession();
+  const { state, setDraft, submit, abort, attachImages, removeAttachment, consumeSendError } = useSession();
   const canSend = selectCanSend(state);
   const generating = selectIsGenerating(state);
   // 停止钮可用判据：main session 正在生成（subagent_running = main 空闲，
@@ -104,10 +105,18 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ f
   useEffect(() => {
     if (voice.error !== null) toast.push("err", voice.error);
   }, [toast, voice.error]);
+  // 零静默丢消息批：chat.send daemon 拒绝回执（connection.error 归因 chat.send
+  //——conn 消费者已恢复草稿/附件并置 sendError）→ err toast 交代 + 一次性消费
+  useEffect(() => {
+    if (state.sendError === null) return;
+    toast.push("err", state.sendError.message);
+    consumeSendError();
+  }, [state.sendError, toast, consumeSendError]);
   // 附件超限提示（T9：第 5 张选择预检拦截；移除/成功 attach 后消隐）
   const [limitTip, setLimitTip] = useState(false);
-  // M53：附件读取失败临时提示（FileReader 错误；3s 自动消隐）
-  const [pickError, setPickError] = useState(false);
+  // M53→图片治理批：附件错误临时提示（读取失败/压缩后仍超限或格式不支持；
+  // 装载 i18n key + 可选计数参数，3s 自动消隐——文案维度统一单 state）
+  const [attachError, setAttachError] = useState<{ key: string; n?: number } | null>(null);
   // 消隐 timer 登记：卸载时清理（setState 卸载后触发属泄漏形态，React 18
   // 无害但清理纪律补齐）
   const pickErrTimerRef = useRef<number | null>(null);
@@ -177,7 +186,19 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ f
     }
   };
 
-  // 文件选择（T9）：≤4 上限预检（超限提示且不 attach）；读 data URL 后入草稿
+  /** 附件错误提示（3s 消隐；连续失败连发先清前 timer 防提示窗缩水） */
+  const showAttachError = useCallback((e: { key: string; n?: number }) => {
+    setAttachError(e);
+    if (pickErrTimerRef.current !== null) window.clearTimeout(pickErrTimerRef.current);
+    pickErrTimerRef.current = window.setTimeout(() => {
+      pickErrTimerRef.current = null; // 到点即注销（卸载清理不误清已失效 id）
+      setAttachError(null);
+    }, 3000);
+  }, []);
+
+  // 文件选择（T9）：≤4 上限预检（超限提示且不 attach）；读 data URL 后压缩
+  //（图片治理批：>1536 长边或 >200KB 重编码——codex 客户端压缩先例；无法
+  //  拯救的拒绝入草稿并提示，daemon 校验是最后防线不再静默拒）
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = ""; // 允许重选同一文件
@@ -187,21 +208,22 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ f
       return;
     }
     void Promise.all(files.map(readAsDataURL))
-      .then((urls) => {
-        setLimitTip(false);
-        attachImages(urls);
+      .then(async (urls) => {
+        const outcomes = await Promise.all(urls.map((u) => compressAttachment(u)));
+        const ok = outcomes
+          .filter((o) => o.status === "passthrough" || o.status === "compressed")
+          .map((o) => o.dataUrl);
+        if (ok.length > 0) {
+          setLimitTip(false);
+          attachImages(ok);
+        }
+        const failed = outcomes.length - ok.length;
+        if (failed > 0) showAttachError({ key: "chat.attach.compressFail", n: failed });
       })
       .catch(() => {
         // M53：读取失败交代——临时错误提示（3s 消隐）+ 收口 limitTip（不残留）
         setLimitTip(false);
-        setPickError(true);
-        // 连续失败连发：先清前一个 timer 再登记——否则前 timer 提前到点把
-        // 第二次提示消隐（3s 窗缩水），且只清末个 timer 会留裸跑 setState
-        if (pickErrTimerRef.current !== null) window.clearTimeout(pickErrTimerRef.current);
-        pickErrTimerRef.current = window.setTimeout(() => {
-          pickErrTimerRef.current = null; // 到点即注销（卸载清理不误清已失效 id）
-          setPickError(false);
-        }, 3000);
+        showAttachError({ key: "chat.attach.readFail" });
       });
   };
 
@@ -235,7 +257,11 @@ const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer({ f
           </div>
         )}
         {limitTip && <div className="attach-limit">{t("chat.attach.limit")}</div>}
-        {pickError && <div className="attach-limit" data-attach-error>{t("chat.attach.readFail")}</div>}
+        {attachError && (
+          <div className="attach-limit" data-attach-error>
+            {attachError.n === undefined ? t(attachError.key) : t(attachError.key, { n: attachError.n })}
+          </div>
+        )}
         <div className="chat-inputbar">
           <span className="prompt">&gt;</span>
           {/* T9 附件钮（图片上传；steer 带图非目标——生成中禁用）+ 隐藏 file picker */}

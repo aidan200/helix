@@ -40,6 +40,8 @@ const subscribeSttFrames = vi.fn(() => () => {});
 // T9 图片上行：附件入草稿/移除（发送载荷断言见 T9 块）
 const attachImages = vi.fn();
 const removeAttachment = vi.fn();
+// 零静默丢消息批：sendError 消费面探针
+const consumeSendError = vi.fn();
 // thinking 批（T2.1）：composer-foot 右侧 ThinkingPicker 消费面探针
 const setSessionThinking = vi.fn();
 const requestModelConfig = vi.fn();
@@ -60,6 +62,7 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
       subscribeSttFrames,
       attachImages,
       removeAttachment,
+      consumeSendError,
       setSessionThinking,
       requestModelConfig,
     }),
@@ -455,5 +458,79 @@ describe("语音输入批 V1 · 麦克风钮（unsupported 隐藏 + 回执回填
     // ——hook 在 unsupported 态不发命令，此处直测注册语义：空草稿回填即 setDraft(text)
     // （回填实现 = Composer 内 voice 回调闭包；mock setDraft 断言拼接语义见下条）
     expect(document.querySelector("#btn-mic")).toBeNull(); // unsupported 不渲染
+  });
+});
+
+// ── 图片治理批 · 附件压缩分流（compressAttachment mock——jsdom 无 canvas）──
+// 模块级 mock（hoisted）：缺省 passthrough（原样返回）兼容既有 T9 测试；
+// 本块用 vi.mocked 切换行为验证组件分流。
+import { compressAttachment } from "../model/compressAttachment";
+vi.mock("../model/compressAttachment", () => ({
+  compressAttachment: vi.fn(async (dataUrl: string) => ({ status: "passthrough", dataUrl })),
+}));
+const compressMock = vi.mocked(compressAttachment);
+
+describe("图片治理批 · onPick 压缩分流", () => {
+  afterEach(() => {
+    compressMock.mockImplementation(async (dataUrl: string) => ({ status: "passthrough", dataUrl }));
+  });
+
+  it("compressed 产物入草稿（attachImages 收到压缩后 data URL）", async () => {
+    compressMock.mockImplementation(async () => ({
+      status: "compressed",
+      dataUrl: "data:image/webp;base64,ZZZZ",
+    }));
+    stateRef.current = connectedReady();
+    ui();
+    await pickFiles([imageFile(PNG_BYTES, "image/png", "big.png")]);
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(1));
+    expect(attach.mock.calls[0]![0]).toEqual(["data:image/webp;base64,ZZZZ"]);
+  });
+
+  it("混选 1 张超限 + 1 张合格 → 合格入草稿、超限拒绝并提示计数", async () => {
+    compressMock.mockImplementation(async (dataUrl: string) =>
+      // [1] 字节 → base64 尾段 AQ==（oversize）；[1,2] → AQI=（合格）
+      dataUrl.endsWith("AQ==") ? { status: "oversize", dataUrl } : { status: "passthrough", dataUrl },
+    );
+    stateRef.current = connectedReady();
+    ui();
+    // 两张文件 base64 尾段不同：b.png → QQ==（oversize）、a.png → 合格
+    await pickFiles([
+      imageFile(Uint8Array.from([1]), "image/png", "b.png"),
+      imageFile(Uint8Array.from([1, 2]), "image/png", "a.png"),
+    ]);
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledTimes(1));
+    const attached = attach.mock.calls[0]![0] as string[];
+    expect(attached).toHaveLength(1);
+    expect(attached[0]).not.toMatch(/AQ==$/);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-attach-error]")?.textContent).toContain("1 张图片未上传"),
+    );
+  });
+
+  it("全部拒绝（undecodable）→ attach 不调用 + 错误提示在场", async () => {
+    compressMock.mockImplementation(async () => ({ status: "undecodable" }));
+    stateRef.current = connectedReady();
+    ui();
+    await pickFiles([imageFile(PNG_BYTES, "image/heic", "photo.heic")]);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-attach-error]")?.textContent).toContain("1 张图片未上传"),
+    );
+    expect(attach).not.toHaveBeenCalled();
+  });
+});
+
+// ── 零静默丢消息批 · sendError toast 交代（草稿/附件恢复归 reducer 面）──
+describe("零静默丢消息 · sendError 消费", () => {
+  it("sendError 态 → err toast 弹 daemon 文案 + consumeSendError 清位", async () => {
+    const s = connectedReady([
+      { type: "ui/send", text: "看图", mode: "turn", ts: 7, images: ["data:image/png;base64,QUJD"] },
+    ]);
+    stateRef.current = { ...s, sendError: { message: "第 1 张图片超过 2MB 上限（命令 chat.send）", ts: 1 } };
+    ui();
+    await vi.waitFor(() => {
+      expect(document.querySelector(".toast-zone .toast.err")?.textContent).toContain("2MB 上限");
+    });
+    expect(consumeSendError).toHaveBeenCalledTimes(1);
   });
 });

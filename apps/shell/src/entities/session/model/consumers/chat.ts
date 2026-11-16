@@ -218,7 +218,10 @@ export function applyChatEvent(s: SessionState, event: EventEnvelope, ts?: numbe
       }
       const cleared =
         entry.kind === "message" && entry.role === "assistant" ? null : s.streaming;
-      return { ...s, entries: upsertEntry(s.entries, entry), streaming: cleared };
+      // 零静默丢消息批：user 气泡权威投影到达 = chat.send 已被 daemon 接受
+      //——清在途快照（connection.error 恢复面收口，不再恢复已成功的消息）
+      const pendingSend = entry.kind === "message" && entry.role === "user" ? null : s.pendingSend;
+      return { ...s, entries: upsertEntry(s.entries, entry), streaming: cleared, pendingSend };
     }
     case "chat.turn.started":
       // 新轮开始：清上一轮的引擎错误卡（瞬态语义，终验热修）+ 网络重试卡（P2 ⑦）

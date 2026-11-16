@@ -641,6 +641,17 @@ export interface SessionState {
    * （steer 带图非目标）。
    */
   attachments: string[];
+  /**
+   * chat.send 在途快照（零静默丢消息批）：ui/send（turn）发送成功即置位
+   * ——daemon 拒绝回执（connection.error 归因 chat.send，conn 消费者）恢复
+   * 草稿/附件的依据；chat.message.completed（user）到达 = 已接受，清位。
+   * 单值单飞：连续发送后一条覆盖前一条（覆盖窗口内前条失败不恢复文本，
+   * 附件恢复面同快照——低概率取舍，宁少恢复不误覆盖新输入）。
+   */
+  pendingSend: { text: string; images: string[]; ts: number } | null;
+  /** chat.send 失败交代（零静默丢消息批；connection.error 归因 chat.send 置位；
+   * Composer toast 一次性消费——ui/consume-send-error 清位） */
+  sendError: { message: string; ts: number } | null;
   /** 本地 steer echo 序号（确定性 id，保证重放幂等） */
   nextLocalSeq: number;
   /** steer 队列坞（drain 落盘语义：queued 期间的可观测面——本地 echo与
@@ -733,7 +744,9 @@ export type SessionAction =
    *  命令、无会话内切换路径） */
   | { type: "ui/set-draft-mode"; mode: string }
   /** 发送提交（turn = chat.send / steer = chat.steer；ts 由调用方注入保证重放确定） */
-  | { type: "ui/send"; text: string; mode: "turn" | "steer"; ts: number }
+  | { type: "ui/send"; text: string; mode: "turn" | "steer"; ts: number; images?: readonly string[] }
+  /** sendError 消费位（Composer toast 弹出后清；一次性语义） */
+  | { type: "ui/consume-send-error" }
   /** 抽屉定向 steer 提交（CL-3）：本地 echo 双投影——主轴定向 entry（时间轴
    *  细条即时可见）+ 目标实例 channel steer-directed 标记（抽屉 feed 即时
    *  可见）；daemon steer.queued（信封 instanceId=目标）到达后对账 */
@@ -807,6 +820,8 @@ export function createInitialSessionState(): SessionState {
     daemonFreshness: null,
     engineError: null,
     pendingAsk: null,
+    pendingSend: null,
+    sendError: null,
     engineRetrying: null,
     diff: null,
     pendingManualRetry: false,

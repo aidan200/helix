@@ -115,6 +115,7 @@ export const chat = {
       enlarge: "Enlarge image",
       limit: "Up to 4 images",
       readFail: "Failed to read image, please retry",
+      compressFail: "{n} image(s) not attached: over 2MB (still over after compression) or unsupported format",
       imageAlt: "Image {n}",
     },
     voice: {

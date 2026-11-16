@@ -238,7 +238,7 @@ export const COMMAND_SURFACE = {
         ok = deps.send(chatSendCommand(text, sessionId, images));
       }
       if (!ok) return false; // 未连接：草稿/附件未清，echo 未入坞——零静默丢消息
-      deps.dispatch({ type: "ui/send", text, mode, ts: Date.now() });
+      deps.dispatch({ type: "ui/send", text, mode, ts: Date.now(), images });
       return true;
     },
   /** 图片附件入草稿（T9）：chips 预览数据源；≤4 上限预检在组件侧 */
@@ -247,6 +247,9 @@ export const COMMAND_SURFACE = {
   /** 移除第 index 张附件（T9；chips 移除钮） */
   removeAttachment: ({ dispatch }) =>
     (index: number) => dispatch({ type: "ui/remove-attachment", index }),
+  /** sendError 一次性消费（零静默丢消息批：Composer toast 弹出后清位） */
+  consumeSendError: ({ dispatch }) =>
+    () => dispatch({ type: "ui/consume-send-error" }),
 
   /** 语音转写发送（语音输入批 V1）：音频 base64 data URL → stt.transcribe
    *  （信封 sessionId = 活跃会话——daemon P1 会话词汇表源；草稿态省略 =

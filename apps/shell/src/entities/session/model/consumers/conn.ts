@@ -17,6 +17,7 @@
  */
 import type { EventEnvelope } from "@helix/protocol";
 import { DEFAULT_MODE_ID } from "@helix/protocol";
+import { commandOfConnectionError } from "@/shared/lib/command-error";
 import type { SessionAction, SessionState } from "../state";
 
 /** 本块承接的帧事件 type（dispatcher 注册面）。 */
@@ -120,10 +121,32 @@ export function applyConnEvent(s: SessionState, event: EventEnvelope, _ts?: numb
         view: "ready",
       };
     }
-    case "connection.error":
-      // 握手拒绝 / 命令回执：错误信息由 WS 客户端收口进 gave-up；连接保持类
-      // 错误（command.*）不改变连接态。此处不投影（重放幂等友好）。
-      return s;
+    case "connection.error": {
+      // 握手拒绝：错误信息由 WS 客户端收口进 gave-up；连接保持类错误
+      //（command.*）不改变连接态（重放幂等友好）——除下述 chat.send 归因外不投影。
+      //
+      // 零静默丢消息批（图片治理事故修复）：daemon 拒绝 chat.send（图片超
+      // 限/生成中带图等，command.invalid_payload 点对点回执，见 daemon
+      // handlers/chat.ts catch 链）曾在此被静默丢弃——前端零帧零显示，用户
+      // 消息凭空消失。归因尾缀 chat.send 时消费：turn 在途快照（pendingSend）
+      // 恢复草稿+附件（用户已重新输入则不覆盖）+ 置 sendError（Composer
+      // toast 交代）。他命令归因不消费（model-config 同款尾缀过滤先例）。
+      const message = (event.payload as { message?: string } | undefined)?.message ?? "";
+      if (commandOfConnectionError(message) !== "chat.send") return s;
+      const pending = s.pendingSend;
+      const restored =
+        pending === null
+          ? s
+          : {
+              ...s,
+              // 新输入优先（失败后用户可能已开始重打）；附件此时必空（发送已清），
+              // 恒恢复；非空（竞态新传）则新传优先
+              draft: s.draft === "" ? pending.text : s.draft,
+              attachments: s.attachments.length === 0 ? pending.images : s.attachments,
+              pendingSend: null,
+            };
+      return { ...restored, sendError: { message, ts: _ts ?? 0 } };
+    }
     default:
       return s;
   }

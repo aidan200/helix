@@ -109,6 +109,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
   switch (action.type) {
     case "event":
       return applyEvent(state, action.event, action.ts);
+    case "ui/consume-send-error":
+      // sendError 一次性消费（Composer toast 弹出后清位）
+      return state.sendError === null ? state : { ...state, sendError: null };
     case "ui/set-draft":
       return { ...state, draft: action.text };
     case "ui/attach-images":
@@ -168,8 +171,15 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
         };
       }
       // turn 模式不做本地 echo：气泡由 daemon 的 chat.message.completed 投影
-      //（含 images——T9：user 气泡缩略图由权威事件投影，非本地 echo）
-      return { ...state, draft: "", attachments: [] };
+      //（含 images——T9：user 气泡缩略图由权威事件投影，非本地 echo）。
+      // 零静默丢消息批：置在途快照（daemon 拒绝回执恢复草稿/附件的依据；
+      // message.completed user 到达清位）——失败路径用户不再“消息凭空消失”。
+      return {
+        ...state,
+        draft: "",
+        attachments: [],
+        pendingSend: { text, images: action.images === undefined ? [] : [...action.images], ts: action.ts },
+      };
     }
     case "session/new-draft":
       // T9：新建草稿/切会话重置附件（拓扑层 startNewDraft 重建活跃 store 时

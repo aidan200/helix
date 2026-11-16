@@ -120,6 +120,7 @@ export const chat = {
       enlarge: "放大图片",
       limit: "最多 4 张图片",
       readFail: "图片读取失败，请重试",
+      compressFail: "有 {n} 张图片未上传：超过 2MB（压缩后仍超限）或格式不支持",
       imageAlt: "图片 {n}",
     },
     voice: {

@@ -67,9 +67,12 @@ export function handleChatSend(ctx: ChatCommandContext): void {
       })
         // ImageValidationError（数量/格式/尺寸/生成中带图）→ 点对点回执
         //（中文文案直达用户，不静默 console.warn 丢消息；判别改 err.code
-        // 码匹配——additive，无 code 旧对象走既有 console.warn 兑底）
+        // 码匹配——additive，无 code 旧对象走既有 console.warn 兑底）。
+        // 图片治理批补：拒绝分支补 warn 可观测（曾完全无痕——客户端 UI 面
+        // 失守时服务端零线索，排查全靠盲走）
         .catch((err) => {
           if ((err as { code?: ErrorCode }).code === "command.invalid_payload") {
+            console.warn(`[ws] chat.send 拒绝（草稿链）：${(err as Error).message}`);
             ctx.commandError(ctx.type, "command.invalid_payload", (err as Error).message);
             return;
           }
@@ -85,8 +88,9 @@ export function handleChatSend(ctx: ChatCommandContext): void {
   const sid = typeof ctx.envelope.sessionId === "string" && ctx.envelope.sessionId !== "" ? ctx.envelope.sessionId : undefined;
   void ctx.chat.sendMessage(ctx.payload.text, sid, images).catch((err) => {
     // 图片校验错误 → connection.error 点对点回执（同 steer 目标非运行中先例；
-    // 判别改 err.code 码匹配）
+    // 判别改 err.code 码匹配）。图片治理批补 warn（拒绝零线索问题）
     if ((err as { code?: ErrorCode }).code === "command.invalid_payload") {
+      console.warn(`[ws] chat.send 拒绝：${(err as Error).message}`);
       ctx.commandError(ctx.type, "command.invalid_payload", (err as Error).message);
       return;
     }

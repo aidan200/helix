@@ -679,3 +679,85 @@ describe("selectWorkPhase 工作段位派生（aborting > thinking > tool > repl
     expect(selectWorkPhase(s)).toBe("working");
   });
 });
+
+// ── 零静默丢消息批：pendingSend 在途快照 + connection.error 恢复 + 消费 ──
+
+describe("零静默丢消息 · pendingSend 与失败恢复", () => {
+  const IMG = "data:image/png;base64,QUJD";
+
+  function connError(message: string): SessionAction {
+    return ev({
+      v: 0,
+      sessionId: "__system__",
+      channel: "notification",
+      type: "connection.error",
+      payload: { code: "command.invalid_payload", message },
+    });
+  }
+
+  it("ui/send（turn）置在途快照（text + images + ts）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG] }], idle);
+    expect(sent.pendingSend).toEqual({ text: "看图", images: [IMG], ts: 7 });
+  });
+
+  it("daemon 拒绝（connection.error 归因 chat.send）→ 恢复草稿与附件 + sendError 置位", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG] }], idle);
+    const rejected = run(
+      [connError("第 1 张图片超过 2MB 上限（解码后约 3145728 字节）（命令 chat.send）")],
+      sent,
+    );
+    expect(rejected.draft).toBe("看图");
+    expect(rejected.attachments).toEqual([IMG]);
+    expect(rejected.pendingSend).toBeNull();
+    expect(rejected.sendError?.message).toContain("2MB 上限");
+    expect(rejected.sendError?.message).toContain("chat.send");
+  });
+
+  it("他命令归因（config.set_proxy）不误恢复不误弹", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG] }], idle);
+    const other = run([connError("代理地址不可用（命令 config.set_proxy）")], sent);
+    expect(other.draft).toBe(""); // 未被覆盖
+    expect(other.pendingSend).toEqual({ text: "看图", images: [IMG], ts: 7 }); // 在途快照保留
+    expect(other.sendError).toBeNull();
+  });
+
+  it("无 pendingSend 时 chat.send 归因错误仍弹 sendError（steer 拒绝等场景）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const s = run([connError("目标实例非运行中（命令 chat.send）")], idle);
+    expect(s.sendError).not.toBeNull();
+    expect(s.draft).toBe("");
+  });
+
+  it("恢复时新草稿优先（失败后用户已重打不覆盖）、新附件优先", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "旧文", mode: "turn", ts: 7, images: [IMG] }], idle);
+    const typed = run([{ type: "ui/set-draft", text: "新输入" }, { type: "ui/attach-images", images: ["data:image/png;base64,TkVX"] }], sent);
+    const rejected = run([connError("生成中携带图片（命令 chat.send）")], typed);
+    expect(rejected.draft).toBe("新输入");
+    expect(rejected.attachments).toEqual(["data:image/png;base64,TkVX"]);
+    expect(rejected.sendError).not.toBeNull();
+  });
+
+  it("chat.message.completed（user）到达 → 在途快照清位（daemon 已接受）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG] }], idle);
+    const accepted = run(
+      [ev({ v: 0, type: "chat.message.completed", payload: { entry: msg("e1", "user", "看图", 8) } })],
+      sent,
+    );
+    expect(accepted.pendingSend).toBeNull();
+    // 接受后到达的他帧错误不再恢复已成功消息（快照已清）
+    expect(accepted.draft).toBe("");
+  });
+
+  it("ui/consume-send-error 一次性清位", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7 }], idle);
+    const rejected = run([connError("超限（命令 chat.send）")], sent);
+    const consumed = run([{ type: "ui/consume-send-error" }], rejected);
+    expect(consumed.sendError).toBeNull();
+  });
+});
