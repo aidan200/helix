@@ -365,7 +365,7 @@ const VoiceprintSection = function VoiceprintSection({ service, recorder, prepar
                     <>
                       <button
                         type="button"
-                        className="hud-btn sm"
+                        className="hud-btn sm hud-btn-ghost"
                         data-vp-slot-rerecord={i}
                         disabled={busySlot !== null || phase !== "idle"}
                         onClick={() => void recordInto(i)}
