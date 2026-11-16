@@ -11,6 +11,11 @@
  *   → oversize：拒绝入草稿（daemon 校验是最后防线，别再撞静默拒绝）
  * - 解码失败（HEIC on Chromium / 损坏图）：白名单内且 <2MB → passthrough
  *   （daemon 兜底）；白名单外 → undecodable 拒绝
+ * - WKWebView（macOS Tauri / Safari 内核）不支持 canvas 编码 webp：
+ *   toDataURL("image/webp") 静默回退 png 无损（密集 UI 图缩放后仍 >2MB）。
+ *   产物 mime 前缀校验（encodedAsRequested）不匹配 → 降级二次编码
+ *   image/jpeg（白底 destination-over 铺底——jpeg 无 alpha 通道）。
+ *   实测 2613KB 游戏截图：webp q85=127KB / jpeg q85=212KB / png 回退=2254KB❌
  *
  * 依赖注入（CompressEnv）：jsdom 无 canvas 实现——组件测试 mock 本模块，
  * 本模块测试注入 fake env；browserEnv 为生产缺省。
@@ -47,6 +52,11 @@ export interface CompressEnv {
   reencode(image: DecodedAttachment, mime: "image/webp" | "image/jpeg"): Promise<string | null>;
 }
 
+/** toDataURL 产物是否真的是请求的 mime（WKWebView webp 请求会静默回退 png）。 */
+export function encodedAsRequested(dataUrl: string, mime: string): boolean {
+  return dataUrl.startsWith(`data:${mime}`);
+}
+
 /** 压缩缺省 env：Image 解码 + canvas 重编码（生产；jsdom 下 decode 恒 null）。 */
 export const browserEnv: CompressEnv = {
   async decode(dataUrl: string): Promise<DecodedAttachment | null> {
@@ -79,6 +89,12 @@ export const browserEnv: CompressEnv = {
       const ctx = canvas.getContext("2d");
       if (ctx === null) return null;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // jpeg 无 alpha 通道：透明区不铺底会变黑——destination-over 白底铺在内容之下
+      if (mime === "image/jpeg") {
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
       return canvas.toDataURL(mime, 0.85);
     } catch {
       return null;
@@ -125,7 +141,15 @@ export async function compressAttachment(
   // 触发压缩：png/webp 源（透明语义）→ webp；jpeg/bmp → jpeg
   const targetMime =
     mime === "image/png" || mime === "image/webp" ? ("image/webp" as const) : ("image/jpeg" as const);
-  const reencoded = await env.reencode(decoded, targetMime);
+  let reencoded = await env.reencode(decoded, targetMime);
+  // WKWebView webp 编码缺失：产物被静默回退成 png（无损，密集图压不动）→ jpeg 降级
+  if (
+    reencoded !== null &&
+    targetMime === "image/webp" &&
+    !encodedAsRequested(reencoded, "image/webp")
+  ) {
+    reencoded = await env.reencode(decoded, "image/jpeg");
+  }
   if (reencoded !== null) {
     if (decodedBytes(reencoded) < ATTACH_MAX_BYTES) return { status: "compressed", dataUrl: reencoded };
     return { status: "oversize", dataUrl: reencoded };

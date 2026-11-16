@@ -6,12 +6,14 @@
  * - 小图直通（<200KB 且长边 ≤1536）
  * - 触发压缩：字节超限 / 长边超限（jpeg 源 → image/jpeg、png/webp 源 → image/webp 保透明）
  * - 压缩后仍 >2MB → oversize（拒绝入草稿）
+ * - WKWebView（macOS Tauri）webp 编码缺失：png 前缀回退产物 → jpeg 二次降级
  * - 解码失败：白名单内且 <2MB → passthrough（daemon 校验兜底）；白名单外（HEIC 等）→ undecodable
  */
 import { describe, expect, it, vi } from "vitest";
 import {
   ATTACH_MAX_BYTES,
   compressAttachment,
+  encodedAsRequested,
   type CompressEnv,
   type DecodedAttachment,
 } from "./compressAttachment";
@@ -19,22 +21,26 @@ import {
 /** data URL 构造（base64 尾段字节数 = len*3/4 - padding）。 */
 const url = (mime: string, b64: string): string => `data:${mime};base64,${b64}`;
 
-/** fake env 工厂：decode 固定尺寸，reencode 固定产物。 */
+/** fake env 工厂：decode 固定尺寸，reencode 固定产物 / 按请求 mime 分发（模拟 WKWebView 回退）。 */
 function fakeEnv(opts: {
   width?: number;
   height?: number;
   reencoded?: string;
   decodeNull?: boolean;
   reencodeNull?: boolean;
+  reencodeByMime?: Partial<Record<"image/webp" | "image/jpeg", string>>;
 } = {}): CompressEnv & { reencodeSpy: ReturnType<typeof vi.fn>; decodeSpy: ReturnType<typeof vi.fn> } {
   const decoded: DecodedAttachment | null =
     opts.decodeNull === true
       ? null
       : { width: opts.width ?? 800, height: opts.height ?? 600, dataUrl: "SRC" };
-  const reencode = vi.fn(async (): Promise<string | null> => {
-    if (opts.reencodeNull === true) return null;
-    return opts.reencoded ?? url("image/jpeg", "QUJD"); // 默认 3 字节产物
-  });
+  const reencode = vi.fn(
+    async (_image: DecodedAttachment, mime: "image/webp" | "image/jpeg"): Promise<string | null> => {
+      if (opts.reencodeNull === true) return null;
+      if (opts.reencodeByMime) return opts.reencodeByMime[mime] ?? null;
+      return opts.reencoded ?? url("image/jpeg", "QUJD"); // 默认 3 字节产物
+    },
+  );
   const decode = vi.fn(async (): Promise<DecodedAttachment | null> => decoded);
   return { decode, reencode, reencodeSpy: reencode, decodeSpy: decode };
 }
@@ -111,5 +117,53 @@ describe("compressAttachment（附件压缩）", () => {
     const env = fakeEnv({ width: 4000, height: 4000, reencodeNull: true });
     const out = await compressAttachment(url("image/png", B64_1MB.repeat(3)), env);
     expect(out.status).toBe("oversize");
+  });
+
+  // ── WKWebView webp 编码缺失降级批（实测：2613KB 游戏截图 png 回退产物 2254KB❌ jpeg 212KB✅）──
+
+  it("webp 请求被静默回退成 png 前缀 → 二次降级 image/jpeg → compressed", async () => {
+    const env = fakeEnv({
+      width: 1672,
+      height: 941,
+      reencodeByMime: {
+        "image/webp": url("image/png", B64_1MB.repeat(3)), // WKWebView 回退：png 前缀 + 仍超限
+        "image/jpeg": url("image/jpeg", B64_SMALL),
+      },
+    });
+    const out = await compressAttachment(url("image/png", B64_1MB.repeat(3)), env);
+    expect(out).toEqual({ status: "compressed", dataUrl: url("image/jpeg", B64_SMALL) });
+    expect(env.reencodeSpy).toHaveBeenCalledTimes(2);
+    expect(env.reencodeSpy).toHaveBeenNthCalledWith(1, expect.anything(), "image/webp");
+    expect(env.reencodeSpy).toHaveBeenNthCalledWith(2, expect.anything(), "image/jpeg");
+  });
+
+  it("降级 jpeg 产物仍 >2MB → oversize（拒绝入草稿）", async () => {
+    const env = fakeEnv({
+      width: 1672,
+      height: 941,
+      reencodeByMime: {
+        "image/webp": url("image/png", B64_1MB.repeat(3)),
+        "image/jpeg": url("image/jpeg", B64_1MB.repeat(3)),
+      },
+    });
+    const out = await compressAttachment(url("image/png", B64_1MB.repeat(3)), env);
+    expect(out.status).toBe("oversize");
+  });
+
+  it("webp 产物前缀正常（Chromium）→ 不触发降级，单次编码", async () => {
+    const env = fakeEnv({
+      width: 2000,
+      height: 1000,
+      reencodeByMime: { "image/webp": url("image/webp", B64_SMALL) },
+    });
+    const out = await compressAttachment(url("image/png", B64_1MB.repeat(3)), env);
+    expect(out).toEqual({ status: "compressed", dataUrl: url("image/webp", B64_SMALL) });
+    expect(env.reencodeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("encodedAsRequested：前缀严格判定（webp 请求回退 png 前缀 → false）", () => {
+    expect(encodedAsRequested("data:image/webp;base64,QUJD", "image/webp")).toBe(true);
+    expect(encodedAsRequested("data:image/png;base64,QUJD", "image/webp")).toBe(false);
+    expect(encodedAsRequested("data:image/jpeg;base64,QUJD", "image/jpeg")).toBe(true);
   });
 });
