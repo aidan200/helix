@@ -21,9 +21,10 @@ const css = readFileSync(
   "utf8",
 );
 
-/** 截取 stp 段（管家弹层段注释 → 段尾标记行；V3a 语音面块纳入守护面）。 */
+/** 截取 stp 段（管家弹层段注释 → 段尾标记行；语音面死段已随 UI 治理批清除，
+ *  段尾锚改光球层段头——stv 光球层由 steward-voice-layer.css.test 独立守护）。 */
 const SEG_START = css.indexOf("/* ── 管家全局弹层");
-const SEG_END = css.indexOf(".stp-wave-bar { transition: none; }");
+const SEG_END = css.indexOf("/* ── 管家全局光球层");
 expect(SEG_START).toBeGreaterThan(0);
 expect(SEG_END).toBeGreaterThan(SEG_START);
 const seg = css.slice(SEG_START, SEG_END);

@@ -192,6 +192,8 @@
   transition: color 0.15s;
 }
 .kgv-sup-toggle:hover { color: var(--accent); }
+/* 折叠组容器（UI 词汇表治理批补齐：用而未定义——toggle 与折叠行序列的纵向槽） */
+.kgv-sup-group { display: flex; flex-direction: column; gap: 4px; }
 .kgv-row-digest {
   font-size: var(--text-body); color: var(--text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -285,7 +287,7 @@
 .kgv-md ul, .kgv-md ol { padding-left: 18px; margin: 0 0 8px; display: flex; flex-direction: column; gap: 3px; }
 .kgv-md ul li::marker { color: var(--violet); }
 .kgv-md strong { font-weight: 600; color: var(--text); }
-.kgv-sec-list { display: flex; flex-direction: column; gap: 6px; }
+/* .kgv-sec-list 已随 P-1 页段列表改版退役（UI 治理批清死类） */
 .kgv-sec-item {
   font-size: var(--text-body); color: var(--text-muted); line-height: 1.6;
   padding-left: 12px; position: relative; font-family: var(--font-sans);
@@ -437,7 +439,13 @@
 .kg-health-item { font-size: var(--text-caption); line-height: 1.55; color: var(--text-body-c); overflow-wrap: anywhere; }
 /* P3 草稿栏明细的 age 后缀（弱化呈现） */
 .kg-health-age { color: var(--text-dim); }
-.kg-health-cand-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 草稿行四件（UI 词汇表治理批补齐：note 文本/动作钮组/确认钮/废弃钮——用而未定义） */
+.kg-health-note { overflow-wrap: anywhere; }
+.kg-health-draft-acts { display: inline-flex; gap: 6px; margin-left: 6px; }
+.kg-health-act-btn { border: none; background: none; padding: 0 2px; cursor: pointer; font: inherit; color: var(--accent); }
+.kg-health-act-btn:hover { text-decoration: underline; }
+.kg-health-act-danger { color: var(--error); }
+/* .kg-health-cand-row 已随体检页概览卡收敛退役（UI 治理批清死类；台账面板行自持布局） */
 /* 项目概览统计卡（体检 tab 顶部单卡承载全部统计） */
 .kg-health-overview { gap: 10px; }
 .kg-health-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }

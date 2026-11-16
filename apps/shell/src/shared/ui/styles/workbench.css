@@ -143,6 +143,8 @@
 .ses.confirming .ses-confirm { display: block; }
 .ses-confirm .sc-text { font-size: var(--text-cap); color: var(--text-muted); margin-bottom: 8px; font-family: var(--font-sans); line-height: 1.5; }
 .ses-confirm .sc-row { display: flex; gap: 8px; }
+/* 两段式确认钮（UI 词汇表治理批补齐：sc-yes/sc-no 是按钮动作语义锚——行内间距） */
+.ses-confirm .sc-yes, .ses-confirm .sc-no { flex: none; }
 .ses-confirm .sc-row .hud-btn { height: 26px; padding: 0 10px; }
 .ses.confirming .ses-row1, .ses.confirming .ses-row2 { opacity: 0.45; }
 
@@ -448,6 +450,8 @@
 }
 .mm-search input::placeholder { color: var(--text-dim); }
 .mm-list { flex: 1; overflow-y: auto; padding: 6px 0; min-height: 0; }
+/* 分组容器（UI 词汇表治理批补齐：用而未定义——mm-glabel 与 mm-item 序列的纵向槽） */
+.mm-group { display: flex; flex-direction: column; }
 .mm-glabel {
   padding: 8px 14px 4px; font-size: var(--text-micro);
   text-transform: uppercase; letter-spacing: 0.2em; color: var(--text-faint);
@@ -569,7 +573,7 @@
 .prov .key-chip .k4 { color: var(--accent); }
 .prov .key-none { font-size: var(--text-cap); color: var(--text-faint); }
 /* 其他模型 tab：内部分组标题 + 表单用途选择器（B4a） */
-.group-title { font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 14px; }
+/* .group-title 已随分组标题退役（UI 治理批清死类；上注释 340 行历史参考） */
 .kind-picker { display: flex; gap: 8px; margin-bottom: 12px; }
 .prov-head .conn { margin-left: auto; }
 .prov-head .pc-chev { color: var(--text-dim); display: inline-flex; transition: transform 0.15s; }
@@ -679,6 +683,8 @@
 .login-opt .hud-btn { min-width: 200px; justify-content: flex-start; }
 .login-opt-hint { margin: 2px 0 0 2px; }
 .login-code-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+/* 登录弹层内 OAuth 分区容器（UI 词汇表治理批补齐：用而未定义） */
+.login-device { display: flex; flex-direction: column; gap: 6px; }
 .login-code {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 18px; letter-spacing: 2px; font-weight: 600;
@@ -848,7 +854,10 @@ html.light .tp-popover {
 /* 能力位加载提示（目录未到达瞬态；与滑块互斥） */
 .tl-cap-loading { font-size: var(--text-cap); color: var(--text-dim); line-height: 1.6; padding: 8px 0; }
 
-/* ══ 管家记忆页（遗忘机制批改版：两行卡片/淡忘灰显/分页条）══ */
+/* ── 管家记忆页（遗忘机制批改版：两行卡片/淡忘灰显/分页条）══ */
+/* 列表容器（UI 词汇表治理批补齐：用而未定义——条目序列的纵向槽 + 下方距） */
+.memory-list { display: flex; flex-direction: column; }
+.memory-list > .memory-item:first-child { margin-top: 0; }
 /* 行卡片：行1（text 占满换行 + 旗帜位）+ 行2（meta 组 | 动作组） */
 .memory-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
   border: 1px solid var(--border); border-radius: 8px;
@@ -901,6 +910,8 @@ html.light .tp-popover {
   transition: border-color 0.15s;
 }
 .vp-slot:hover { border-color: rgb(var(--edge-rgb) / 0.24); }
+/* 分区根（UI 词汇表治理批补齐：嵌 hud-card 内的纵向槽——同 pg 卡内节奏） */
+.vp-section { display: flex; flex-direction: column; gap: 12px; }
 .vp-slot-on { border-color: rgb(var(--accent-rgb) / 0.35); background: rgb(var(--accent-rgb) / 0.06); }
 .vp-slot-legacy { border-style: dashed; }
 .vp-slot-index {

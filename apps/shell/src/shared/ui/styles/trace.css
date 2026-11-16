@@ -50,6 +50,8 @@
    （inst-panel 迁入）。壳 .sidebar（workbench.css）提供 264px 宽度/右缘
    分隔/背景；上列表区与实例区 flex:1 + min-height:0 各自独立内滚 ── */
 .tsb-sec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 侧栏根（UI 词汇表治理批补齐：用而未定义——抽屉宽度/内边框沿用 .sidebar 基类） */
+.tsb { border-left: 1px solid var(--border); }
 /* 横排 tab 条（会话默认激活 / 任务零任务不渲染；形态语言对齐 .tchip：
    edge 基线描边 + accent 冷调激活，水平撑满不折叠换行） */
 .tsb-tabs { flex: none; display: flex; gap: 6px; padding: 10px 10px 8px; }
@@ -72,6 +74,8 @@
   margin-left: auto; color: var(--text-faint); letter-spacing: 0.04em;
   text-transform: none; font-variant-numeric: tabular-nums;
 }
+/* 标题文本（UI 词汇表治理批补齐：tsb-head 尾字语义） */
+.tsb-title { color: var(--text-dim); }
 .tsb-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 0 8px 8px; }
 .tsb-ses {
   display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px 9px;
@@ -204,6 +208,8 @@
 }
 .tl-row { display: flex; gap: 10px; align-items: baseline; font-size: var(--text-body); font-family: var(--font-mono); color: var(--text-muted); }
 .tl-time { font-size: var(--text-cap); color: var(--text-faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 模型切换行文本（UI 词汇表治理批补齐：与 tl-time 同行的换行文本） */
+.tl-model { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tl-arrow { color: var(--text-faint); }
 .tl-cur { font-weight: 600; color: var(--text); }
 .ctx-missing { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

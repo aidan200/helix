@@ -152,6 +152,11 @@ button.mode-chip .mb-chev { color: var(--text-faint); }
   border: 1px solid transparent;
 }
 .hud-badge-off { border-color: rgb(var(--edge-rgb) / 0.1); background: rgb(var(--edge-rgb) / 0.05); color: var(--text-dim); }
+/* 徽标状态三变体（UI 词汇表治理批补齐：models/embedding/classifier/imagegen 四 tab 连通徽标与
+   session-card 恢复骨架在用而定义缺失——ok/error 走语义色，cyan 走 accent 同 nav-rail hud-badge-cyan 口径） */
+.hud-badge-ok { border-color: rgb(var(--success-rgb) / 0.35); background: rgb(var(--success-rgb) / 0.08); color: var(--success); }
+.hud-badge-error { border-color: rgb(var(--error-rgb) / 0.35); background: rgb(var(--error-rgb) / 0.08); color: var(--error); }
+.hud-dot-cyan { background: var(--accent); }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 
 /* ═══ F3.3 header 统计徽标（点击展开 F3.4 popover；tokens/cost tabular-nums）═══ */
@@ -167,6 +172,7 @@ button.mode-chip .mb-chev { color: var(--text-faint); }
 .stats-btn:hover { background: rgb(var(--accent-rgb) / 0.1); border-color: var(--accent); }
 .stats-btn:active { transform: translateY(1px); }
 .stats-btn .sb-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+.stats-btn .sb-text { font-variant-numeric: tabular-nums; }
 .stats-btn .sb-ctx { color: var(--text-faint); }
 /* flash 辉光层：key 重挂重放动画；opacity 动效（仅动 transform/opacity 纪律），
    常驻 opacity:0 无需定时器；reduced-motion 由下方媒体查询关停 */
@@ -439,6 +445,10 @@ button.sp-row:hover { background: var(--bg-hover); border-color: var(--border); 
   font-size: var(--text-body); color: var(--accent-hover);
 }
 html.light .bubble code.inline { color: var(--accent); }
+/* Markdown 渲染根（UI 词汇表治理批补齐：结构语义 + 测试查询锚 .md-body p/br
+   ——MarkdownMessage 直用场景（气泡/技能文档等）首行边距归零） */
+.md-body > :first-child { margin-top: 0; }
+
 .bubble ul { padding-left: 18px; display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
 .bubble ul li::marker { color: var(--violet); }
 .bubble ol { padding-left: 20px; display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
@@ -1016,6 +1026,8 @@ html.light .bubble code.inline { color: var(--accent); }
 .composer.streaming .steer-hint { display: inline-flex; }
 .composer-foot { display: flex; justify-content: space-between; align-items: center; font-size: var(--text-cap); color: var(--text-faint); }
 .composer-foot .kbd { border: 1px solid rgb(var(--edge-rgb) / 0.12); border-radius: 4px; padding: 0 4px; font-size: var(--text-micro); }
+/* 回车提示行（UI 词汇表治理批补齐：foot 左槽子项对齐 + 测试查询锚） */
+.composer-foot .enter-hint { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 
 /* ═══ T9 图片附件（chips 预览 / 附件钮 / 超限提示）═══ */
 .attach-chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1233,6 +1245,8 @@ html.light .bubble code.inline { color: var(--accent); }
    「· 未配置」后缀；卡片骨架/开关/下拉全收敛 workbench.css 通用类：
    hud-card/set-check/set-inline/sel-wrap）══ */
 .opt-nokey-tag { font-size: var(--text-micro); color: var(--text-faint); margin-left: 4px; }
+/* 未配 key 禁选钮（UI 词汇表治理批补齐：降透明度与禁用光标，与 opt-nokey-tag 同批语义） */
+.opt-nokey { opacity: 0.55; cursor: not-allowed; }
 
 /* ── B1 全局确认卡栈（stf-*：左下角 fixed 视口层——E-135 真全屏语义，
    独立于面板/光球；玻璃族弹层皮（popover-fill 0.8 + blur + shadow-pop，
@@ -1544,31 +1558,7 @@ html.light .stp-msg-steward code.inline { color: var(--accent); }
 }
 .stp-tool-args { color: var(--text-faint); margin-bottom: 2px; }
 .stp-tool-result { color: var(--text-dim); white-space: pre-wrap; }
-.stp-confirm {
-  flex: 0 0 auto; margin: 0 12px 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
-  border: 1px solid rgb(var(--warning-rgb) / 0.45); border-radius: 8px;
-  background: rgb(var(--void-rgb) / 0.4);
-}
-.stp-confirm-title { font-size: var(--text-main); font-weight: 600; color: var(--text); }
-.stp-confirm-row { display: flex; gap: 8px; font-size: var(--text-cap); min-width: 0; }
-.stp-confirm-k { flex: 0 0 auto; color: var(--text-faint); }
-.stp-confirm-v { flex: 1 1 auto; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
-.stp-confirm-actions { display: flex; gap: 8px; margin-top: 4px; }
-.stp-confirm-yes {
-  flex: 1; padding: 5px 10px; cursor: pointer; font-size: var(--text-cap);
-  border: 1px solid rgb(var(--accent-rgb) / 0.5); border-radius: 6px;
-  background: rgb(var(--accent-rgb) / 0.16); color: var(--accent);
-  transition: background 0.15s, transform 0.15s;
-}
-.stp-confirm-yes:hover { background: rgb(var(--accent-rgb) / 0.24); }
-.stp-confirm-yes:active { transform: translateY(1px); }
-.stp-confirm-no {
-  flex: 0 0 auto; padding: 5px 10px; cursor: pointer; font-size: var(--text-cap);
-  border: 1px solid rgb(var(--edge-rgb) / 0.2); border-radius: 6px;
-  background: none; color: var(--text-dim);
-  transition: color 0.15s, border-color 0.15s;
-}
-.stp-confirm-no:hover { color: var(--text); border-color: var(--border); }
+
 .stp-composer { flex: 0 0 auto; display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid rgb(var(--accent-rgb) / 0.08); }
 .stp-input {
   flex: 1; min-width: 0; padding: 6px 10px; font-size: var(--text-body);
@@ -1595,107 +1585,6 @@ html.light .stp-msg-steward code.inline { color: var(--accent); }
 }
 .stp-stop:hover { background: rgb(var(--error-rgb) / 0.22); }
 .stp-stop:active { transform: translateY(1px); }
-
-/* ── 双模输入区（V3a 语音模式）：modebar 切换排 + 静音钮 + 语音面 ──
-   token 单源（accent/edge 通道变量）；动效仅 transform/opacity；
-   reduced-motion 全段尊重（波形脉冲退静态）── */
-.stp-modebar {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px 0; border-top: 1px solid rgb(var(--accent-rgb) / 0.08);
-}
-.stp-mode {
-  display: inline-flex; padding: 1px; gap: 2px; border-radius: 6px;
-  border: 1px solid rgb(var(--edge-rgb) / 0.14);
-  background: rgb(var(--void-rgb) / 0.35);
-}
-.stp-mode-btn {
-  padding: 3px 10px; cursor: pointer; border: none; border-radius: 5px;
-  font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: 0.08em;
-  color: var(--text-dim); background: none;
-  transition: color 0.15s, background 0.15s;
-}
-.stp-mode-btn:hover { color: var(--text); }
-.stp-mode-btn.on {
-  color: var(--accent); background: rgb(var(--accent-rgb) / 0.14);
-  border: 1px solid rgb(var(--accent-rgb) / 0.35); padding: 2px 9px; /* 抵 1px 边防跳动 */
-}
-.stp-mute {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 10px; cursor: pointer; border-radius: 6px;
-  border: 1px solid rgb(var(--violet-rgb) / 0.4);
-  background: rgb(var(--violet-rgb) / 0.12);
-  font-family: var(--font-mono); font-size: var(--text-micro); letter-spacing: 0.08em;
-  color: var(--violet);
-  transition: background 0.15s, transform 0.15s;
-}
-.stp-mute:hover { background: rgb(var(--violet-rgb) / 0.2); }
-.stp-mute:active { transform: translateY(1px); }
-.stp-voice {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px; min-height: 58px;
-}
-.stp-mic {
-  flex: 0 0 auto; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
-  cursor: pointer; border-radius: 999px;
-  border: 1px solid rgb(var(--accent-rgb) / 0.5);
-  background: rgb(var(--accent-rgb) / 0.14); color: var(--accent);
-  transition: background 0.15s, transform 0.15s, box-shadow 0.15s;
-}
-.stp-mic:hover:not(:disabled) { background: rgb(var(--accent-rgb) / 0.22); }
-.stp-mic:active:not(:disabled) { transform: translateY(1px); }
-.stp-mic:disabled { opacity: 0.45; cursor: not-allowed; }
-.stp-mic.listening {
-  background: rgb(var(--accent-rgb) / 0.24); box-shadow: var(--glow-cyan);
-}
-/* 电平波形：7 条 scaleY 阵列（level 数据源在组件端；transform 过渡平滑） */
-.stp-wave { flex: 0 0 auto; display: flex; align-items: center; gap: 3px; height: 26px; }
-.stp-wave-bar {
-  width: 3px; height: 100%; border-radius: 2px; transform: scaleY(0.12);
-  background: rgb(var(--accent-rgb) / 0.55);
-  transition: transform 0.1s ease-out;
-}
-/* 在途态（transcribing/asking/speaking）：波形阵列功能性脉冲（非装饰——
-   阶段在途指示；reduced-motion 退静态） */
-.stp-voice[data-phase="transcribing"] .stp-wave,
-.stp-voice[data-phase="asking"] .stp-wave,
-.stp-voice[data-phase="speaking"] .stp-wave { animation: stp-wave-pulse 1.6s ease-in-out infinite; }
-.stp-voice[data-phase="transcribing"] .stp-wave-bar,
-.stp-voice[data-phase="asking"] .stp-wave-bar,
-.stp-voice[data-phase="speaking"] .stp-wave-bar {
-  transform: scaleY(0.45); background: rgb(var(--accent-rgb) / 0.7);
-}
-@keyframes stp-wave-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-.stp-voice-status { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.stp-voice-phase { font-size: var(--text-cap); color: var(--text); }
-.stp-voice-hint { font-size: var(--text-micro); color: var(--text-faint); line-height: 1.5; }
-.stp-voice-err {
-  font-size: var(--text-micro); color: var(--error); line-height: 1.5; overflow-wrap: anywhere;
-}
-/* 耳机提示（B2 随附一次性明示：扬声器场景防自声触发） */
-.stp-headset-hint {
-  display: flex; align-items: center; gap: 8px; margin-top: 2px;
-  padding: 2px 6px; border-radius: 6px;
-  border: 1px solid rgb(var(--edge-rgb) / 0.14);
-  font-size: var(--text-micro); color: var(--text-faint); line-height: 1.5;
-}
-.stp-headset-hint-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.stp-headset-hint-dismiss {
-  flex: 0 0 auto; padding: 1px 8px; border-radius: 999px; cursor: pointer;
-  border: 1px solid rgb(var(--edge-rgb) / 0.14); background: none;
-  font-size: var(--text-micro); color: var(--text-faint);
-}
-@media (prefers-reduced-motion: reduce) {
-  .stp-voice[data-phase] .stp-wave { animation: none; }
-  .stp-wave-bar { transition: none; }
-}
-
-/* V3b-1 流式转写面：interim 浮字（淡色斜体——与已转正文本视觉区分，
-   帧驱动高频刷新不重排版：单行省略）；降级提示（不显眼一行） */
-.stp-interim {
-  font-size: var(--text-cap); color: var(--text-dim); font-style: italic;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.stp-stream-degraded { font-size: var(--text-cap); color: var(--text-dim); }
 
 /* ── 管家全局光球层（B2：StewardVoiceLayer——光球 + 字幕；E-135 真全屏
    语义 fixed 视口层，z 序压过 StewardDock(60)/ConfirmStack(65)；

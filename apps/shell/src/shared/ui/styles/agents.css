@@ -17,7 +17,7 @@
 
 /* headerLeft 槽页名（S3a：原 ag-head 标题随壳退役，样式迁 header 槽） */
 .ag-title { font-size: var(--text-title); font-weight: 600; color: var(--text); }
-.ag-body { display: flex; flex-direction: column; gap: 16px; }
+/* .ag-body/ag-card-ro/ag-ro-* 只读详情族已随 AgentPage 重构退役（UI 治理批清死类） */
 
 /* ── master-detail 壳层（agent-roster 批；pj-domain/tk-side 同构）── */
 .ag-side {
@@ -62,14 +62,7 @@
 .ag-cp-title { font-family: var(--font-mono); font-size: var(--text-title); color: var(--text); font-weight: 600; }
 .ag-cp-sub { margin-top: 8px; font-size: var(--text-cap); color: var(--text-faint); line-height: 1.7; }
 
-/* ── 只读系统派生详情（agent-roster 批；样式区分可编辑态：零开关零下拉）── */
-.ag-card-ro .ag-card-head .hud-badge { margin-left: auto; }
-.ag-ro-model-value {
-  font-family: var(--font-mono); font-size: var(--text-main); color: var(--text-dim);
-  padding: 6px 0 2px;
-}
-.ag-ro-row { padding-right: 0; }
-.ag-ro-row .ag-desc { color: var(--text-faint); }
+/* 只读系统派生详情族（ag-card-ro/ag-ro-*）已随 AgentPage 重构退役（UI 治理批清死类） */
 
 /* ── 单 kind 配置卡（hud-card 载体）───────────────────────── */
 .ag-card { display: flex; flex-direction: column; gap: 14px; }
@@ -79,6 +72,10 @@
 /* 模型槽位行 + 两级关系注解 */
 .ag-model { display: flex; flex-direction: column; }
 .ag-model .sel-wrap { max-width: 420px; }
+/* 录制器根（UI 词汇表治理批补齐：钮+读值行内排） */
+.hotkey-recorder { display: inline-flex; align-items: center; gap: 8px; }
+
+
 .ag-note {
   margin-top: 6px; font-size: var(--text-cap); color: var(--text-faint);
   font-family: var(--font-sans); line-height: 1.6;
