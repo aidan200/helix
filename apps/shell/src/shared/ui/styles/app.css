@@ -469,6 +469,17 @@ html.light .bubble code.inline { color: var(--accent); }
 
 /* markdown 代码块（hud-code，tokens.md 09 节 5px 圆角）*/
 .md-code { margin-top: 8px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+
+/* 本地路径图片降级卡（图片显示工具批）：assistant md 图片语法指向本地文件时
+   Web 渲染面加载不了（404 破图）——降级为 alt + 路径 chip + 工具提示 */
+.md-body .md-img-fallback {
+  display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  margin-top: 6px; padding: 4px 8px;
+  border: 1px dashed rgb(var(--edge-rgb) / 0.35); border-radius: 5px;
+  background: rgb(var(--void-rgb) / 0.3);
+  color: var(--text-muted); font-size: var(--text-cap);
+}
+.md-body .md-img-fallback .hint { color: var(--text-dim); font-size: var(--text-micro); }
 .md-code .c-lang {
   display: flex; justify-content: space-between; align-items: center;
   padding: 3px 10px; font-size: var(--text-micro); letter-spacing: 0.1em;

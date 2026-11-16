@@ -139,6 +139,7 @@ const MAIN_TOOLS = [
   "agent_resume", // ⑤ 链 C：恢复（P1 仅 main）
   "browser",
   "generate_image", // 多渠道生图批 v1（无条件注册·仅 main 声明）
+  "display_image", // 图片显示工具批（无条件注册·仅 main 声明）
   "kg", // T3.3：kg 双工具
   "kg-update",
   "codegraph", // W1-B（R5/R7）：codegraph 只读工具

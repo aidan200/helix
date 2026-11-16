@@ -84,6 +84,9 @@ export const MainSessionProfile: AgentProfile = {
     //——CoreToolExecutor options.imageGen，主会话恒注入；渠道可用性
     // 运行时判定，无 key 响亮报错教配置）
     "generate_image",
+    // 图片显示工具批：display_image（本地图片展示通道——md 本地路径图片
+    // 聊天窗渲染不了，仅 main 声明：给用户看图是主会话交互行为）
+    "display_image",
     // kg 双工具（T3.3，CL-4/CL-3）：只读查询面 + 即时落账面
     //（AD-14 协议行兑现在 edit 现场——findings 收口通道之外的第二通道）
     "kg",

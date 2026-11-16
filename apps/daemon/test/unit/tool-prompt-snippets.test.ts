@@ -29,13 +29,13 @@ describe("ToolPromptSnippets 注册表（M6 T2）", () => {
     // main/worker 同扩；提权申请批 +permission_request main/worker 同扩；批E
     // 工具化 +memory_search main/worker 同扩）；
     // kg-writer = subagent 去 edit-lines/permission_request + kg-update（14，豁免面——提权裸跑不渗入图谱产出面）
-    expect(MainSessionProfile.tools).toHaveLength(29); // 多渠道生图批 +generate_image（仅 main）；codemode 批 +codemode（仅 main）；批E +memory_search
+    expect(MainSessionProfile.tools).toHaveLength(30); // 多渠道生图批 +generate_image（仅 main）；codemode 批 +codemode（仅 main）；批E +memory_search
     expect(SubAgentProfile.tools).toHaveLength(15); // 批E 工具化 +memory_search
     expect(SubAgentKgWriterProfile.tools).toHaveLength(14); // 批E +memory_search（奇偶跟随 worker）
   });
 
   test("② snippet 为中文一句话：非空、单行（无换行符）", () => {
-    // 恰 35 条（main 全集 + plan 三工具 + 编排 task 回口七工具——T2.2 + D3
+    // 恰 36 条（main 全集 + plan 三工具 + 编排 task 回口七工具——T2.2 + D3
     // task_report；单一注册表不分 kind；W1-B +codegraph；⑤ 链 C +agent_park/agent_resume；F4 接通批 +edit-lines；U4 +coord 三工具；提权申请批 +permission_request；codemode 批 +codemode；批E +memory_search）
     expect(Object.keys(TOOL_PROMPT_SNIPPETS).sort()).toEqual(
       [
@@ -52,6 +52,7 @@ describe("ToolPromptSnippets 注册表（M6 T2）", () => {
         "coord_claim",
         "coord_query",
         "coord_release",
+        "display_image",
         "edit",
         "edit-lines",
         "generate_image",

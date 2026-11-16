@@ -123,6 +123,10 @@ export const chat = {
       compressFail: "有 {n} 张图片未上传：超过 2MB（压缩后仍超限）或格式不支持",
       imageAlt: "图片 {n}",
     },
+    mdImage: {
+      fallbackAlt: "本地图片",
+      hint: "（聊天窗无法直接加载本地图片——可让助手用 display_image 工具展示）",
+    },
     voice: {
       button: "点击说话",
       recording: "录音中 · 静音后自动结束，点击强制结束",

@@ -118,6 +118,10 @@ export const chat = {
       compressFail: "{n} image(s) not attached: over 2MB (still over after compression) or unsupported format",
       imageAlt: "Image {n}",
     },
+    mdImage: {
+      fallbackAlt: "Local image",
+      hint: "(chat window cannot load local files directly — ask the assistant to show it via the display_image tool)",
+    },
     voice: {
       button: "Click to talk",
       recording: "Recording · ends on silence, click to force stop",

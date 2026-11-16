@@ -8,8 +8,18 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import MarkdownMessage from "./MarkdownMessage";
+import { I18nProvider } from "@/shared/i18n";
 
 afterEach(cleanup);
+
+/** 渲染包裹（图片降级卡消费 useI18n——零 provider 会抛错） */
+function renderMd(text: string) {
+  return render(
+    <I18nProvider>
+      <MarkdownMessage text={text} />
+    </I18nProvider>,
+  );
+}
 
 describe("MarkdownMessage 换行渲染", () => {
   it("段内单换行渲染为 <br>（多行输入回车可见；remark-breaks）", () => {
@@ -48,5 +58,32 @@ describe("MarkdownMessage 换行渲染", () => {
     expect(container.querySelectorAll(".md-body thead th").length).toBe(2);
     expect(container.querySelectorAll(".md-body tbody td").length).toBe(2);
     expect(table!.textContent).toContain("列A");
+  });
+});
+
+describe("MarkdownMessage 图片渲染（图片显示工具批）", () => {
+  it("本地绝对路径图片 → 降级卡（不产生 404 破图 img）", () => {
+    const { container } = renderMd("![阶段图](/Users/siyong/docs/temp/stage-01.png)");
+    const img = container.querySelector(".md-body img");
+    expect(img).toBeNull(); // 不渲染 <img>（本地路径在 Web 渲染面必然 404）
+    const fb = container.querySelector(".md-body .md-img-fallback");
+    expect(fb).not.toBeNull();
+    expect(fb!.textContent).toContain("阶段图");
+    expect(fb!.textContent).toContain("/Users/siyong/docs/temp/stage-01.png");
+    expect(fb!.textContent).toContain("display_image");
+  });
+
+  it("file:// 协议图片 → 同降级卡", () => {
+    const { container } = renderMd("![x](file:///tmp/a.png)");
+    expect(container.querySelector(".md-body img")).toBeNull();
+    expect(container.querySelector(".md-body .md-img-fallback")).not.toBeNull();
+  });
+
+  it("http(s) 图片 → <img> 直通（正常网络图不受影响）", () => {
+    const { container } = renderMd("![remote](https://example.com/a.png)");
+    const img = container.querySelector(".md-body img") as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute("src")).toBe("https://example.com/a.png");
+    expect(container.querySelector(".md-body .md-img-fallback")).toBeNull();
   });
 });

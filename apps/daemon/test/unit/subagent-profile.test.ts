@@ -76,7 +76,8 @@ describe("SubAgentProfile 结构（T2.2，AD-2/AD-3）", () => {
         .filter((t) => !t.startsWith("task_")) // T2.4 task_create / D3 task_report：按宿主隔离
         .filter((t) => t !== "kg-update")
         .filter((t) => t !== "codemode") // codemode 批：JS 沙箱编排仅主会话
-        .filter((t) => t !== "generate_image"), // 多渠道生图批 v1：仅 main 声明（SubAgent 生图面下批）
+        .filter((t) => t !== "generate_image") // 多渠道生图批 v1：仅 main 声明（SubAgent 生图面下批）
+        .filter((t) => t !== "display_image"), // 图片显示工具批：仅 main（主会话交互行为）
     );
     expect(SubAgentProfile.tools).toEqual([
       "bash",

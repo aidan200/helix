@@ -11,6 +11,7 @@ import { memo, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
+import { useI18n } from "@/shared/i18n";
 
 /** 递归提取 React 子树的纯文本（代码块语言行与 pre 内容用）。 */
 function extractText(node: ReactNode): string {
@@ -45,11 +46,36 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * 本地路径图片降级卡（图片显示工具批，2026-11-16）：assistant 输出 md 图片
+ * 语法 `![alt](/本地绝对路径)` 时聊天窗是 Web 渲染面，<img> 只会向应用
+ * origin 发 404（破图，Chrome DOM 实测 naturalWidth=0）——非 http(s)/data:
+ * 的 src 渲染为降级卡（alt + 路径可见可复制），提示用 display_image 展示。
+ */
+function LocalImageFallback({ src, alt }: { src: string; alt?: string }) {
+  const { t } = useI18n();
+  return (
+    <span className="md-img-fallback" title={src}>
+      🖼 {alt || t("chat.mdImage.fallbackAlt")} <code className="inline">{src}</code>
+      <span className="hint">{t("chat.mdImage.hint")}</span>
+    </span>
+  );
+}
+
 /** 组件映射：inline code 加 .inline；块级 pre 整体替换为 hud-code。 */
 const components: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   // 走到这里的 code 都不在 pre 内（块级已被 CodeBlock 接管）→ inline chip
   code: ({ children }) => <code className="inline">{children}</code>,
+  img: ({ src, alt }) => {
+    const s = typeof src === "string" ? src : "";
+    // Web 可加载的源直通（http(s)/data:；相对路径 logo 等同）；
+    // 本地绝对路径 / file:// / 其他协议 → 降级卡（不产生 404 破图）
+    if (s !== "" && (/^(https?:|data:)/i.test(s) || !/^(\/|file:|[a-z]+:)/i.test(s))) {
+      return <img src={s} alt={alt ?? ""} loading="lazy" />;
+    }
+    return <LocalImageFallback src={s} alt={typeof alt === "string" ? alt : undefined} />;
+  },
 };
 
 interface MarkdownMessageProps {

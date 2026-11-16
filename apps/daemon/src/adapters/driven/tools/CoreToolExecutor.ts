@@ -51,6 +51,7 @@ import { createWebSearchTool } from "./web/WebSearchTool";
 import { createWebFetchTool } from "./web/WebFetchTool";
 import { createBrowserTool } from "./web/BrowserTools";
 import { createImageGenTool, type ImageGenToolDeps } from "./imagegen/ImageGenTool";
+import { createDisplayImageTool } from "./imagegen/DisplayImageTool";
 import { createAgentSpawnTool, createAgentSendTool, createAgentStatusTool, createAgentInspectTool, createAgentParkTool, createAgentResumeTool } from "./agent/AgentOrchestrationTools";
 import { type CoordToolDeps, createCoordClaimTool, createCoordQueryTool, createCoordReleaseTool } from "./coord/CoordTools";
 import { imagesOfContent } from "../../../application/services/images";
@@ -423,6 +424,16 @@ export class CoreToolExecutor implements ToolExecutorPort {
           : {}),
         persistOriginal: persistGeneratedOriginal(options.cwd),
       }),
+    );
+    // 图片显示工具批：display_image 无条件注册（markdown 本地路径图片在
+    // 聊天窗渲染不了的补充通道——仅 main 声明，见 MainSessionProfile）。
+    // 图片治理总闸同源注入（与 browser/generate_image 同开关）。
+    tools.push(
+      createDisplayImageTool(
+        options.imageDownscaleEnabled !== undefined
+          ? { isDownscaleEnabled: options.imageDownscaleEnabled }
+          : undefined,
+      ),
     );
     if (options.kg !== undefined) {
       // kg 双工具（T3.3）：kg 只读面恒注册；kg-update 即时落账面仅在 write

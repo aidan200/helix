@@ -35,6 +35,7 @@ const TOOL_NAMES = [
   "agent_resume",
   "browser",
   "generate_image", // 多渠道生图批 v1：仅 main（条件注册 options.imageGen；渠道可用性运行时判定）
+  "display_image", // 图片显示工具批：仅 main（给用户看图是主会话交互行为；md 本地路径图片渲染不了）
   "kg", // T3.3：kg 双工具（查询面+落账面）
   "kg-update",
   "codegraph", // W1-B（R5/R7）：codegraph 只读查询（status/search/node/callers/callees/impact）
@@ -51,7 +52,7 @@ const TOOL_NAMES = [
 ] as const;
 
 /** MainAgent 独有名（T2.4，AD-7/AD-2：chat 第二创建入口不进 SubAgent 生效集——批次 SubAgent 不能建任务；D3 task_report 同理——批次/编排面无查询任务报告职责；codemode 批：JS 沙箱编排仅主会话）。 */
-const MAIN_ONLY_TOOL_NAMES = ["task_create", "task_report", "coord_claim", "coord_release", "coord_query", "codemode", "generate_image"] as const;
+const MAIN_ONLY_TOOL_NAMES = ["task_create", "task_report", "coord_claim", "coord_release", "coord_query", "codemode", "generate_image", "display_image"] as const;
 
 /** 静态工具名（T3-C 后提示词仍零命中——委派契约句引用的编排工具名是行为指引非清单枚举）。 */
 const STATIC_TOOL_NAMES = [
