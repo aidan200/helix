@@ -48,12 +48,24 @@ export interface ImageGenResult {
 /** 渠道可用性判定（注册序快照语义——auth.json 换 key 后下次调用生效）。 */
 export type ImageGenAvailability = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
+/** 模型清单回执（verify 动态发现面；批 v2）。 */
+export interface ImageGenModelListing {
+  /** 渠道是否支持动态枚举（订阅后端通道 = false）。 */
+  readonly enumerable: boolean;
+  /** 发现的模型 id 清单（排序后；不可枚举渠道 = 空）。 */
+  readonly models: readonly string[];
+  /** 真相注记（不可枚举渠道携带服务端决定注记）。 */
+  readonly note?: string;
+}
+
 /** 生图渠道（一个 provider 一个实现；id 稳定可作路由键）。 */
 export interface ImageGenChannel {
   readonly id: string;
   readonly label: string;
   available(): ImageGenAvailability;
   generate(request: ImageGenRequest): Promise<ImageGenResult>;
+  /** 模型清单拉取（免费探活；不可枚举渠道返回 enumerable:false + 注记）。 */
+  listModels?(): Promise<ImageGenModelListing>;
 }
 
 /** 生图出站端口（消费面 = generate_image 工具；路由语义见 ImageGenService）。 */

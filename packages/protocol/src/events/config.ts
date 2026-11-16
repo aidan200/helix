@@ -249,10 +249,20 @@ export interface ConfigSetVoiceModelsResultEvent extends EventFrame<ConfigSetVoi
 export interface ImageGenConfigStatePayload {
   /** 缺省生图渠道 id（"" = 自动：按渠道注册序取首个可用——注册序即优先级序）。 */
   defaultChannel: string;
-  /** openai 渠道（gpt-image 系列）默认模型 id（"" = 渠道内置默认 gpt-image-1.5）。 */
+  /** openai 渠道（gpt-image 系列）默认模型 id（"" = 渠道内置默认 = 基线首位）。 */
   openaiModel: string;
-  /** google 渠道（Nano Banana 系列）默认模型 id（"" = 渠道内置默认 gemini-nano-banana-2.1）。 */
+  /** google 渠道（Nano Banana 系列）默认模型 id（"" = 渠道内置默认 = 基线首位）。 */
   googleModel: string;
+  /** verify 动态发现模型清单（渠道 id → 发现结果；daemon 内部写，set 命令不接受此字段）。 */
+  discovered: Readonly<Record<string, ImageGenDiscoveredModelsPayload>>;
+}
+
+/** verify 动态发现清单条目（v2 凭证派生批；UI 下拉 = 基线 ∪ 发现）。 */
+export interface ImageGenDiscoveredModelsPayload {
+  /** 发现的模型 id 清单（排序后；空 = 不可枚举或无命中）。 */
+  models: readonly string[];
+  /** 拉取时刻 ms epoch。 */
+  fetchedAt: number;
 }
 export interface ConfigGetImageGenResultEvent extends EventFrame<ImageGenConfigStatePayload> {
   channel?: "model";
@@ -265,4 +275,30 @@ export interface ConfigSetImageGenResultPayload {
 export interface ConfigSetImageGenResultEvent extends EventFrame<ConfigSetImageGenResultPayload> {
   channel?: "model";
   type: "config.set_imagegen.result";
+}
+
+/**
+ * config.verify_imagegen 回执：渠道连通验证 + 模型清单拉取结果（v2 凭证
+ * 派生批）。免费探活（模型列举端点），不发真实生成请求；成功时发现清单
+ * 已落库（config.get_imagegen 的 discovered 字段同源回读）。
+ */
+export interface ConfigVerifyImageGenResultPayload {
+  /** 验证渠道 id（回携）。 */
+  channel: string;
+  /** 连通验证结果（false 时 reason 携带原因）。 */
+  ok: boolean;
+  /** 失败原因（ok = false 时携带）。 */
+  reason?: string;
+  /** 动态发现的模型清单（ok = true 时携带；不可枚举渠道 = 空）。 */
+  models?: readonly string[];
+  /** 渠道是否支持动态枚举（订阅后端通道 = false——服务端决定实际模型）。 */
+  enumerable: boolean;
+  /** 真相注记（不可枚举渠道携带服务端决定注记；可枚举渠道缺省）。 */
+  note?: string;
+  /** 发现清单落库时刻 ms epoch（可枚举成功时回携——shell 侧禁 Date.now，重放确定性 AG-14）。 */
+  fetchedAt?: number;
+}
+export interface ConfigVerifyImageGenResultEvent extends EventFrame<ConfigVerifyImageGenResultPayload> {
+  channel?: "model";
+  type: "config.verify_imagegen.result";
 }

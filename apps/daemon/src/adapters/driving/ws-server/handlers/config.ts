@@ -19,6 +19,7 @@ import type {
   ConfigSetVoiceModelsResultEvent,
   ConfigSetVoiceModelsPayload,
   ConfigGetImageGenResultEvent,
+  ConfigVerifyImageGenResultEvent,
   ConfigSetImageGenResultEvent,
 } from "@helix/protocol";
 import {
@@ -685,5 +686,68 @@ export function handleConfigSetImageGen(ctx: WsCommandContext): void {
 /** defaultChannel 值域闸（IMAGEGEN_CHANNEL_IDS ∪ 空串——协议契约单源）。 */
 function isValidImageGenChannelValue(value: string): boolean {
   return value === "" || (IMAGEGEN_CHANNEL_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * config.verify_imagegen：渠道连通验证 + 模型清单拉取（凭证派生批 v2）。
+ *
+ * 语义对齐 auth.verify（每次真实请求不缓存）：免费探活（模型列举端点），
+ * 不发真实生成请求；成功且可枚举时发现清单落库（discovered 同源回读）。
+ * 不可用也回执 ok:false + reason（UI 显示真相——verify 是报事实不是报错）。
+ */
+export function handleConfigVerifyImageGen(ctx: WsCommandContext): void {
+  if (ctx.imageGen === undefined || ctx.imageGenConfig === undefined) {
+    return ctx.commandError(ctx.type, "command.unimplemented", "config 族命令未装配（imageGen）");
+  }
+  const sender = ctx.ws.data.sender ?? ctx.rawSender();
+  const channel = (ctx.payload as Record<string, unknown>)["channel"];
+  if (typeof channel !== "string" || !(IMAGEGEN_CHANNEL_IDS as readonly string[]).includes(channel)) {
+    return ctx.commandError(
+      ctx.type,
+      "command.invalid_payload",
+      `payload.channel 应为 ${IMAGEGEN_CHANNEL_IDS.join("/")}（收到 ${JSON.stringify(channel)}）`,
+    );
+  }
+  const hit = ctx.imageGen.channels.find((c) => c.id === channel);
+  if (hit === undefined) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", `未知生图渠道 ${channel}`);
+  }
+  const sendResult = (payload: ConfigVerifyImageGenResultEvent["payload"]): void => {
+    const frame: ConfigVerifyImageGenResultEvent = {
+      v: PROTOCOL_VERSION,
+      sessionId: SYSTEM_SESSION_ID,
+      channel: "model",
+      type: "config.verify_imagegen.result",
+      payload,
+    };
+    ctx.sendNow(sender, frame);
+  };
+  const availability = hit.available();
+  if (!availability.ok) {
+    sendResult({ channel, ok: false, reason: availability.reason, enumerable: false });
+    return;
+  }
+  if (hit.listModels === undefined) {
+    sendResult({ channel, ok: true, enumerable: false });
+    return;
+  }
+  void hit
+    .listModels()
+    .then(async (listing) => {
+      if (listing.enumerable) {
+        await ctx.imageGenConfig!.recordDiscovered(channel, listing.models);
+      }
+      sendResult({
+        channel,
+        ok: true,
+        models: listing.models,
+        enumerable: listing.enumerable,
+        ...(listing.enumerable ? { fetchedAt: Date.now() } : {}),
+        ...(listing.note !== undefined ? { note: listing.note } : {}),
+      });
+    })
+    .catch((err: unknown) => {
+      sendResult({ channel, ok: false, reason: err instanceof Error ? err.message : String(err), enumerable: false });
+    });
 }
 

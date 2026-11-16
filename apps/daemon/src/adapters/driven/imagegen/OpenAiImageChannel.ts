@@ -1,37 +1,47 @@
+import { IMAGEGEN_BASELINE_MODELS } from "@helix/protocol";
 import type {
   ImageGenAvailability,
   ImageGenChannel,
+  ImageGenModelListing,
   ImageGenRequest,
   ImageGenResult,
 } from "../../../application/ports/outbound/ImageGenPort";
 
 /**
- * OpenAiImageChannel —— openai 渠道（gpt-image 系列；多渠道生图批 v1）。
+ * OpenAiImageChannel —— openai 渠道（gpt-image 系列；凭证派生双模，批 v2）。
  *
- * 端点：text-to-image = POST /v1/images/generations（json）；
- * 图生图/编辑（images 入参）= POST /v1/images/edits（multipart FormData
- * image[] 字段——gpt-image 系列多参考图官方形态）。
+ * 双模（凭证形态派生，优先序订阅 > key）：
+ * - codex-backend：openai-codex OAuth 订阅登录态 → ChatGPT 后端
+ *   `https://chatgpt.com/backend-api/codex/images/{generations,edits}`
+ *   （Bearer access + chatgpt-account-id 头）。实测锚点（2026-11 探针）：
+ *   generations = JSON {model,prompt,size}；edits = JSON {model,prompt,
+ *   images:[{image_url:"data:<mime>;base64,…"}]}（非 multipart！）；计费走
+ *   ChatGPT 计划额度 token 池；后端不校验 model 参数、响应无 model 回显
+ *   ——不可枚举，服务端决定实际模型（listModels 返回不可枚举注记）。
+ * - public-api：openai API key → 公开 API `/v1/images/generations`（json）
+ *   + `/v1/images/edits`（multipart image[]——gpt-image 多参考图官方形态）。
+ *   可枚举（GET /v1/models 过滤 gpt-image- 前缀——verify 动态发现数据源）。
  *
- * 认证：auth.json 单源（AD-2）——AuthStorePort 双 getter 读现值（换 key
- * 下次生效）；仅 api_key 形态可用（oauth 订阅登录态不覆盖 images 端点
- * ——codex 内置通道走 ChatGPT 后端是它自家的事，API 直连必须 key）。
- *
- * 模型：缺省 gpt-image-1.5（配置 openaiModel 覆盖 → 请求 model 参数再
- * 覆盖）。宽高比映射：gpt-image 正档仅 1024²/1536x1024/1024x1536——
- * 16:9/9:16 取最接近的 3:2/2:3（近似，note 注记教 LLM/用户真相）；
- * 未知值不带 size。
+ * 认证单源 auth.json（AD-2）：双 getter 读现值（换 key/token 下次生效）。
+ * 默认模型 = 基线首位（gpt-image-2；IMAGEGEN_BASELINE_MODELS 协议单源）。
+ * 宽高比映射：gpt-image 正档仅 1024²/1536x1024/1024x1536——16:9/9:16 取
+ * 最接近 3:2/2:3（近似，note 注记教 LLM/用户真相）；未知值不带 size。
  */
 
 export interface OpenAiImageChannelOptions {
-  /** auth.json 现值读面（openai API key；OAuth/缺失 → undefined）。 */
+  /** 公开 API 模式凭据（auth.json openai provider；OAuth/缺失 → undefined）。 */
   readonly getApiKey: () => string | undefined;
-  /** 凭据形态读面（oauth 判据——订阅登录态不支持图像端点）。 */
+  /** openai provider 凭据形态读面（api_key 判据）。 */
   readonly getCredentialType: () => "api_key" | "oauth" | undefined;
+  /** 订阅模式凭据（auth.json openai-codex provider OAuth 现值读面）。 */
+  readonly getOauthToken?: () => { readonly accessToken: string; readonly accountId?: string } | undefined;
   /** 配置面模型 getter（imagegen_config.openaiModel；"" = 渠道内置默认）。 */
   readonly getModel?: () => string;
-  /** API base（缺省官方；测试/代理用）。 */
+  /** 公开 API base（缺省官方；测试用）。 */
   readonly baseUrl?: string;
-  /** fetch 注入（测试面；缺省全局 fetch）。 */
+  /** ChatGPT 后端 base（缺省官方；测试用）。 */
+  readonly backendBaseUrl?: string;
+  /** fetch 注入（测试面；缺省全局 fetch——daemon 内经 proxy-fetch 包装自动感知代理）。 */
   readonly fetchImpl?: typeof fetch;
 }
 
@@ -44,48 +54,109 @@ export const OPENAI_SIZE_BY_RATIO: Readonly<Record<string, string>> = {
   "9:16": "1024x1536",
 };
 
-export const OPENAI_IMAGE_DEFAULT_MODEL = "gpt-image-1.5";
+export const OPENAI_IMAGE_DEFAULT_MODEL = IMAGEGEN_BASELINE_MODELS.openai[0] ?? "gpt-image-2";
 
 const GENERATE_TIMEOUT_MS = 120_000;
+const LIST_TIMEOUT_MS = 20_000;
 
 /** gpt-image 不支持精确 16:9/9:16 的注记（教真相——比例是近似档）。 */
 const APPROXIMATE_RATIOS = new Set(["16:9", "9:16"]);
 
+/** 订阅模式不可枚举注记（UI 直显真相——模型选择只是建议）。 */
+export const CODEX_BACKEND_NON_ENUMERABLE_NOTE =
+  "订阅通道无模型枚举端点（token scope 不覆盖 /v1/models），服务端决定实际模型——清单仅为建议值，可用自由输入覆写";
+
+type WireMode = "codex-backend" | "public-api";
+
 export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): ImageGenChannel {
-  const baseUrl = (options.baseUrl ?? "https://api.openai.com").replace(/\/+$/, "");
+  const publicBaseUrl = (options.baseUrl ?? "https://api.openai.com").replace(/\/+$/, "");
+  const backendBaseUrl = (options.backendBaseUrl ?? "https://chatgpt.com/backend-api/codex").replace(/\/+$/, "");
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+
+  /** 凭证派生（优先序：openai-codex OAuth 订阅 > openai API key）。 */
+  function resolveMode(): { mode: WireMode; token: string; accountId: string } | undefined {
+    const oauth = options.getOauthToken?.();
+    if (oauth !== undefined && oauth.accessToken.trim() !== "" && (oauth.accountId ?? "").trim() !== "") {
+      return { mode: "codex-backend", token: oauth.accessToken, accountId: oauth.accountId as string };
+    }
+    if (options.getCredentialType() === "api_key" && (options.getApiKey() ?? "").trim() !== "") {
+      return { mode: "public-api", token: options.getApiKey() as string, accountId: "" };
+    }
+    return undefined;
+  }
+
+  function headersOf(wire: { mode: WireMode; token: string; accountId: string }): Record<string, string> {
+    return wire.mode === "codex-backend"
+      ? { Authorization: `Bearer ${wire.token}`, "chatgpt-account-id": wire.accountId }
+      : { Authorization: `Bearer ${wire.token}` };
+  }
+
   return {
     id: "openai",
-    label: "OpenAI（gpt-image 系列）",
+    label: "OpenAI（gpt-image 系列；订阅登录态或 API key）",
     available(): ImageGenAvailability {
-      if (options.getCredentialType() === "oauth") {
-        return { ok: false, reason: "oauth 订阅登录态不支持图像生成端点（需 API key）" };
+      const wire = resolveMode();
+      if (wire !== undefined) return { ok: true };
+      return {
+        ok: false,
+        reason: "未配置可用凭据：openai-codex 订阅登录态（OAuth）或 openai API key 任一即可（设置 → 模型录入）",
+      };
+    },
+    async listModels(): Promise<ImageGenModelListing> {
+      const wire = resolveMode();
+      if (wire === undefined) throw new Error("openai 渠道不可用：未配置凭据");
+      if (wire.mode === "codex-backend") {
+        return { enumerable: false, models: [], note: CODEX_BACKEND_NON_ENUMERABLE_NOTE };
       }
-      if ((options.getApiKey() ?? "").trim() === "") {
-        return { ok: false, reason: "未配置 openai API key（设置 → 模型录入）" };
+      const response = await doFetch(`${publicBaseUrl}/v1/models`, {
+        headers: headersOf(wire),
+        signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+      });
+      const body = (await response.json().catch(() => ({}))) as { data?: Array<{ id?: string }>; error?: { message?: string } };
+      if (!response.ok) {
+        throw new Error(`openai 模型列举 HTTP ${response.status}：${body.error?.message ?? "无错误详情"}`);
       }
-      return { ok: true };
+      const models = (body.data ?? [])
+        .map((m) => m.id ?? "")
+        .filter((id) => id.startsWith("gpt-image-"))
+        .sort();
+      return { enumerable: true, models };
     },
     async generate(request: ImageGenRequest): Promise<ImageGenResult> {
-      const availability = this.available();
-      if (!availability.ok) throw new Error(`openai 渠道不可用：${availability.reason}`);
-      const apiKey = options.getApiKey() ?? "";
+      const wire = resolveMode();
+      if (wire === undefined) {
+        throw new Error("openai 渠道不可用：未配置凭据（openai-codex 订阅登录态或 openai API key）");
+      }
       const configuredModel = options.getModel?.() ?? "";
       const model = request.model?.trim() || configuredModel.trim() || OPENAI_IMAGE_DEFAULT_MODEL;
-      const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+      const headers = headersOf(wire);
       const size = request.aspectRatio !== undefined ? OPENAI_SIZE_BY_RATIO[request.aspectRatio] : undefined;
 
       let response: Response;
       if (request.images === undefined || request.images.length === 0) {
-        // 文生图：json 端点（n 固定 1——成本护栏，多张让模型多次调用）
-        response = await doFetch(`${baseUrl}/v1/images/generations`, {
+        // 文生图：json 端点（双模同形——后端实测接受同形 JSON；n 固定 1 成本护栏）
+        const base = wire.mode === "codex-backend" ? backendBaseUrl : publicBaseUrl;
+        response = await doFetch(`${base}${wire.mode === "codex-backend" ? "" : "/v1"}/images/generations`, {
           method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify({ model, prompt: request.prompt, ...(size !== undefined ? { size } : {}), n: 1 }),
           signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
         });
+      } else if (wire.mode === "codex-backend") {
+        // 图生图/编辑：后端 JSON 形态（实测锚点：images[{image_url: data URL}]，multipart 被拒）
+        response = await doFetch(`${backendBaseUrl}/images/edits`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            prompt: request.prompt,
+            ...(size !== undefined ? { size } : {}),
+            images: request.images.map((img) => ({ image_url: `data:${img.mimeType};base64,${img.data}` })),
+          }),
+          signal: AbortSignal.timeout(GENERATE_TIMEOUT_MS),
+        });
       } else {
-        // 图生图/编辑：multipart 端点（image[] 数组字段——gpt-image 多参考图官方形态）
+        // 图生图/编辑：公开 API multipart 端点（image[] 数组——gpt-image 多参考图官方形态）
         const form = new FormData();
         form.append("model", model);
         form.append("prompt", request.prompt);
@@ -93,7 +164,7 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
         for (const [i, image] of request.images.entries()) {
           form.append("image[]", new Blob([Buffer.from(image.data, "base64")], { type: image.mimeType }), `ref-${i}.png`);
         }
-        response = await doFetch(`${baseUrl}/v1/images/edits`, {
+        response = await doFetch(`${publicBaseUrl}/v1/images/edits`, {
           method: "POST",
           headers,
           body: form,

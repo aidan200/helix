@@ -50,6 +50,7 @@ export const MODEL_CONFIG_EVENT_TYPES = [
   "config.set_voice_models.result",
   "config.get_imagegen.result",
   "config.set_imagegen.result",
+  "config.verify_imagegen.result",
   "auth.list.result",
   "auth.set_key.result",
   "auth.delete_key.result",
@@ -216,13 +217,24 @@ export function applyModelConfigEvent(topo: TopologyState, frame: EventEnvelope)
       next = { ...mc, voiceModels: { sttModel: frame.payload.state.sttModel, sttSiliconflowModel: frame.payload.state.sttSiliconflowModel, sttRealtimeModel: frame.payload.state.sttRealtimeModel, ttsModel: frame.payload.state.ttsModel, ttsStreamModel: frame.payload.state.ttsStreamModel } };
       break;
     case "config.get_imagegen.result":
-      // 生图渠道配置读回执（多渠道生图批 v1；get = 全量生效态）
-      next = { ...mc, imageGen: { defaultChannel: frame.payload.defaultChannel, openaiModel: frame.payload.openaiModel, googleModel: frame.payload.googleModel } };
+      // 生图渠道配置读回执（批 v1；get = 全量生效态含 discovered——凭证派生批 v2）
+      next = { ...mc, imageGen: { defaultChannel: frame.payload.defaultChannel, openaiModel: frame.payload.openaiModel, googleModel: frame.payload.googleModel, discovered: frame.payload.discovered ?? {} } };
       break;
     case "config.set_imagegen.result":
       // 生图渠道配置写回执（state = 写入后新现态回读——回填不乐观）
-      next = { ...mc, imageGen: { defaultChannel: frame.payload.state.defaultChannel, openaiModel: frame.payload.state.openaiModel, googleModel: frame.payload.state.googleModel } };
+      next = { ...mc, imageGen: { defaultChannel: frame.payload.state.defaultChannel, openaiModel: frame.payload.state.openaiModel, googleModel: frame.payload.state.googleModel, discovered: frame.payload.state.discovered ?? {} } };
       break;
+    case "config.verify_imagegen.result": {
+      // 渠道连通验证回执（凭证派生批 v2；verify 成功时 discovered 已在 daemon 落库——回执态独立存验证面；时间戳 daemon 回携，AG-14 纯函数面禁 Date.now）
+      const { channel, ok, reason, models, enumerable, note, fetchedAt } = frame.payload;
+      const at = fetchedAt ?? 0;
+      next = { ...mc, imageGenVerify: { ...mc.imageGenVerify, [channel]: { ok, ...(reason !== undefined ? { reason } : {}), ...(models !== undefined ? { models: [...models] } : {}), enumerable, ...(note !== undefined ? { note } : {}), at } } };
+      // 可枚举发现清单同步刷 discovered（免重拉）
+      if (ok && enumerable && models !== undefined) {
+        next = { ...next, imageGen: next.imageGen === null ? null : { ...next.imageGen, discovered: { ...next.imageGen.discovered, [channel]: { models: [...models], fetchedAt: at } } } };
+      }
+      break;
+    }
     case "auth.list.result":
       next = replaceAuth(mc, frame.payload.providers);
       break;

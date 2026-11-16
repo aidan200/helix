@@ -290,10 +290,10 @@ export const chat = {
     settings: {
       imageGen: {
         title: "Image Generation Channels",
-        note: "Channels & models for the generate_image tool: empty default channel = auto (first available by priority); empty model = built-in default (openai: gpt-image-1.5; google: gemini-nano-banana-2.1). Applies instantly, no restart. A channel requires its provider API key (Models section).",
+        note: "Channels & models for the generate_image tool: empty default channel = auto (first available by priority); empty model = built-in default (openai: gpt-image-2; google: gemini-nano-banana-2.1). Model suggestions = static baseline ∪ dynamically discovered on verify; free input always allowed. Applies instantly. OpenAI channel accepts codex subscription login (OAuth) or API key.",
         defaultChannel: "Default channel",
         auto: "Auto (first available)",
-        channelOpenai: "OpenAI (gpt-image family)",
+        channelOpenai: "OpenAI (gpt-image family; subscription or API key)",
         channelGoogle: "Google (Nano Banana family)",
         openaiModel: "OpenAI model",
         googleModel: "Google model",
@@ -301,6 +301,12 @@ export const chat = {
         saveFail: "Save not sent: daemon connection unavailable",
         reset: "Reset to defaults",
         resetFail: "Reset not sent: daemon connection unavailable",
+        verify: "Verify",
+        verifying: "Verifying…",
+        verifyOk: "Connected ({n} models discovered)",
+        verifyNonEnum: "Connected (subscription channel has no model enumeration — server decides actual model)",
+        verifyBad: "Unavailable",
+        verifyFail: "Verify not sent: daemon connection unavailable",
       },
       title: "Models and providers",
       nav: {

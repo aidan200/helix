@@ -375,6 +375,11 @@ export interface SessionStack {
    */
   readonly toolCwdNow: () => string;
   /**
+   * 生图渠道端口（凭证派生批 v2）：config.verify_imagegen 命令回口
+   * （imageGenConfig 缺席的测试形态 → undefined → ws 层回 unimplemented）。
+   */
+  readonly imageGen?: ImageGenPort;
+  /**
    * 编排主 agent 组装快照现值读面（T2.2）：编排会话工厂消费（启动/toggle
    * 后重算缓存；编排会话短生命周期，下一会话生效——与 subagent 快照同
    * 语义）。
@@ -1064,9 +1069,10 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
   // 会话绑定引擎工厂（M5 切片，assembly/sessionEngineFactory——语义注释随
   // 切片迁移）：测试 override / 生产真引擎两形态不变；mainAssembly 经 getter
   // 读现值（refreshAssembly 重算 let 缓存——与原闭包直读变量同语义）。
-  // 多渠道生图批 v1：渠道注册表 + 路由服务（组合根单点构造——渠道无状态，
-  // key/模型/defaultChannel 全 getter 读现值即热；注册序 = 兜底优先级序
-  // openai → google；authStore 双 getter 判 oauth 分流）。imageGenConfig
+  // 多渠道生图批 v2（凭证派生）：渠道注册表 + 路由服务（组合根单点构造——
+  // 渠道无状态，key/模型/defaultChannel 全 getter 读现值即热；openai 渠道
+  // 双模凭证派生：openai-codex OAuth 订阅 → ChatGPT 后端，openai API key
+  // → 公开 API；注册序 = 兜底优先级序 openai → google）。imageGenConfig
   // 缺席（测试形态）→ undefined → generate_image 不注册不声明。
   const imageGenPort =
     deps.imageGenConfig === undefined
@@ -1076,6 +1082,7 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
             createOpenAiImageChannel({
               getApiKey: () => authStore.apiKeyOf("openai"),
               getCredentialType: () => authStore.credentialTypeOf("openai"),
+              getOauthToken: () => authStore.oauthTokenOf("openai-codex"),
               getModel: () => deps.imageGenConfig?.current().openaiModel ?? "",
             }),
             createGoogleImageChannel({
@@ -1246,6 +1253,7 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     refreshAssembly,
     resolveSubagentModelId,
     toolCwdNow: toolCwdOf,
+    imageGen: imageGenPort, // config.verify_imagegen 回口（凭证派生批 v2——ws driving 透传）
     orchestratorAssembly: () => orchestratorAssemblyValue,
     // 编排 MCP 接入批：编排会话工厂 executor 注入面（每会话构造现拍——
     // 与主会话 executor 构造点同法；registry 缺席 → undefined 不注入）

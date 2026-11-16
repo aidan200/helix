@@ -84,8 +84,9 @@ describe("generate_image 工具", () => {
     await runTool(deps, { prompt: "编辑", images: ["cat.png"] }, env);
     expect(seen[0]!.images).toEqual([{ data: expect.any(String), mimeType: "image/png" }]);
 
-    await expect(runTool(deps, { prompt: "p", images: ["a.png", "b.png", "c.png", "d.png", "e.png"] }, env)).rejects.toThrow(
-      "参考图至多 4 张",
+    // 上限 14（Google Nano Banana 官方上限——v2 从 4 放宽）；15 张拒
+    await expect(runTool(deps, { prompt: "p", images: Array.from({ length: 15 }, (_, i) => `i${i}.png`) }, env)).rejects.toThrow(
+      "参考图至多 14 张",
     );
     await expect(runTool(deps, { prompt: "p", images: ["note.txt"] }, env)).rejects.toThrow("不是支持的图片格式");
     await expect(runTool(deps, { prompt: "p", images: ["missing.png"] }, env)).rejects.toThrow("参考图读取失败 [missing.png]");

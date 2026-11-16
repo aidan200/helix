@@ -40,7 +40,9 @@ export interface ImageGenToolDeps {
 }
 
 const ASPECT_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16"] as const;
-const MAX_REFERENCE_IMAGES = 4;
+/** 参考图上限（Google Nano Banana 官方上限 14——两渠道取交集约束；openai
+ *  edits multipart 官方支持 ≥14，以官方最严约束为准）。 */
+const MAX_REFERENCE_IMAGES = 14;
 
 const generateParameters = {
   type: "object",

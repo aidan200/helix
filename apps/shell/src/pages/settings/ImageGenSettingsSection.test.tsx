@@ -14,15 +14,18 @@ import { I18nProvider } from "@/shared/i18n";
 import { ToastProvider } from "@/shared/ui/Toast";
 import type { ImageGenConfigState } from "@/entities/session/model/state";
 
-const requestImageGenConfig = vi.fn();
+const requestImageGenConfig = vi.fn(); // 凭证派生批 v2：verify 命令面 + 回执态消费
 const setImageGenConfig = vi.fn((_patch: { defaultChannel?: string; openaiModel?: string; googleModel?: string }) => true);
+const verifyImageGen = vi.fn((_channel: string) => true);
 let mockImageGen: ImageGenConfigState | null = null;
+let mockVerify: Record<string, { ok: boolean; reason?: string; models?: string[]; enumerable: boolean; note?: string; at: number }> = {};
 
 vi.mock("@/entities/session/SessionContext", () => ({
   useSession: () => ({
-    topology: { modelConfig: { imageGen: mockImageGen }, active: { conn: "connected" } },
+    topology: { modelConfig: { imageGen: mockImageGen, imageGenVerify: mockVerify }, active: { conn: "connected" } },
     requestImageGenConfig,
     setImageGenConfig,
+    verifyImageGen,
   }),
 }));
 
@@ -43,8 +46,10 @@ const flush = () => act(async () => {});
 beforeEach(() => {
   localStorage.setItem("helix-lang", "zh-CN");
   mockImageGen = null;
+  mockVerify = {};
   requestImageGenConfig.mockClear();
   setImageGenConfig.mockClear();
+  verifyImageGen.mockClear();
 });
 afterEach(() => cleanup());
 
@@ -58,7 +63,7 @@ describe("ImageGenSettingsSection", () => {
   });
 
   it("② 现态回显：defaultChannel/model 落 select 与 inputs", async () => {
-    mockImageGen = { defaultChannel: "google", openaiModel: "gpt-image-2", googleModel: "gemini-3-pro-image" };
+    mockImageGen = { defaultChannel: "google", openaiModel: "gpt-image-2", googleModel: "gemini-3-pro-image", discovered: {} };
     renderSection();
     await flush();
     expect((screen.getByTestId("imagegen-channel") as HTMLSelectElement).value).toBe("google");
@@ -67,7 +72,7 @@ describe("ImageGenSettingsSection", () => {
   });
 
   it("③ 保存只发改动项（部分更新语义）；无改动不发", async () => {
-    mockImageGen = { defaultChannel: "", openaiModel: "", googleModel: "" };
+    mockImageGen = { defaultChannel: "", openaiModel: "", googleModel: "", discovered: {} };
     renderSection();
     await flush();
     // 无改动：不发
@@ -88,7 +93,7 @@ describe("ImageGenSettingsSection", () => {
   });
 
   it("④ 恢复默认 → 全空串 patch；send false → err toast", async () => {
-    mockImageGen = { defaultChannel: "openai", openaiModel: "gpt-image-2", googleModel: "" };
+    mockImageGen = { defaultChannel: "openai", openaiModel: "gpt-image-2", googleModel: "", discovered: {} };
     renderSection();
     await flush();
     fireEvent.click(screen.getByTestId("imagegen-reset"));
@@ -99,5 +104,47 @@ describe("ImageGenSettingsSection", () => {
     fireEvent.click(screen.getByTestId("imagegen-reset"));
     await flush();
     expect(await screen.findByText("恢复默认未发出：与 daemon 的连接不可用")).toBeTruthy();
+  });
+
+  it("⑤ verify：点击发命令；回执 ok+可枚举 → 状态行显示发现数；ok+不可枚举 → 服务端决定注记；不可用 → 原因", async () => {
+    mockImageGen = { defaultChannel: "", openaiModel: "", googleModel: "", discovered: {} };
+    renderSection();
+    await flush();
+    // 可枚举成功：发现 3 模型（回执态在重渲染后呈现）
+    mockVerify = { google: { ok: true, models: ["a", "b", "c"], enumerable: true, at: 1 } };
+    fireEvent.click(screen.getByTestId("imagegen-verify-google"));
+    await flush();
+    expect(verifyImageGen).toHaveBeenCalledWith("google");
+    expect(await screen.findByText("连通正常（发现 3 个模型）")).toBeTruthy();
+    // 不可枚举（订阅后端）：服务端决定注记
+    mockVerify = { openai: { ok: true, enumerable: false, note: "订阅通道无模型枚举，服务端决定实际模型", at: 2 } };
+    fireEvent.click(screen.getByTestId("imagegen-verify-openai")); // 触发重渲染呈现回执态
+    await flush();
+    const openaiStatus = await screen.findByTestId("imagegen-verify-status-openai");
+    expect(openaiStatus.textContent).toContain("服务端决定实际模型");
+    // 不可用：原因直显
+    mockVerify = { openai: { ok: false, reason: "未配置凭据", enumerable: false, at: 3 } };
+    fireEvent.click(screen.getByTestId("imagegen-verify-openai"));
+    await flush();
+    expect(await screen.findByText(/未配置凭据/)).toBeTruthy();
+  });
+
+  it("⑥ 建议清单 = 基线 ∪ discovered（datalist 选项去重）；模型输入自由输入不受限", async () => {
+    mockImageGen = {
+      defaultChannel: "",
+      openaiModel: "",
+      googleModel: "",
+      discovered: { openai: { models: ["gpt-image-9-experimental", "gpt-image-2"], fetchedAt: 9 } },
+    };
+    renderSection();
+    await flush();
+    // datalist 选项 = 基线（gpt-image-2/1.5/1-mini）∪ 发现（含去重 gpt-image-2）
+    const datalist = document.getElementById("imagegen-suggest-openai") as HTMLDataListElement;
+    const values = [...datalist.options].map((o) => o.value);
+    expect(values).toEqual(["gpt-image-2", "gpt-image-1.5", "gpt-image-1-mini", "gpt-image-9-experimental"]);
+    // 自由输入：非建议清单值也可输入（datalist 非强制）
+    const input = screen.getByTestId("imagegen-model-openaiModel") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "my-custom-model" } });
+    expect(input.value).toBe("my-custom-model");
   });
 });

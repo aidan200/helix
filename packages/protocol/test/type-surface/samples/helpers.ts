@@ -132,6 +132,9 @@ export function summarizeEvent(event: EventEnvelope): string {
       return `config-get-imagegen-result:${event.payload.defaultChannel}:${event.payload.googleModel}`;
     case "config.set_imagegen.result":
       return `config-set-imagegen-result:${event.payload.state.defaultChannel}:${event.payload.state.openaiModel}`;
+    case "config.verify_imagegen.result":
+      // 凭证派生批 v2：渠道连通验证回执（ok/models/enumerable/note/fetchedAt）
+      return `config-verify-imagegen-result:${event.payload.channel}:${event.payload.ok}:${event.payload.enumerable}`;
     case "auth.list.result":
       return `auth-list-result:${event.payload.providers.length}:${event.payload.providers[0]?.configured ?? "-"}`;
     case "auth.set_key.result":
@@ -521,6 +524,9 @@ export function dispatchCommand(cmd: CommandEnvelope): string {
       return `config-set-imagegen:${cmd.payload.defaultChannel ?? "-"}:${cmd.payload.googleModel ?? "-"}`;
     case "config.get_imagegen":
       return "config-get-imagegen";
+    case "config.verify_imagegen":
+      // 凭证派生批 v2：渠道连通验证 + 模型清单拉取
+      return `config-verify-imagegen:${cmd.payload.channel}`;
     // ── v0.2 auth 族 ──
     case "auth.list":
       return "auth-list";

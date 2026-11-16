@@ -39,6 +39,7 @@ type _ModelFamily = Expect<
     | "config.set_voice_models.result"
     | "config.get_imagegen.result"
     | "config.set_imagegen.result"
+    | "config.verify_imagegen.result"
     | "auth.list.result"
     | "auth.set_key.result"
     | "auth.delete_key.result"

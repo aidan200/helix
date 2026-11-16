@@ -30,6 +30,7 @@ import type {
 import type { ModelPort } from "../../../../application/ports/inbound/ModelPort";
 import type { ImageConfigPort } from "../../../../application/ports/outbound/ImageConfigPort";
 import type { ImageGenConfigPort } from "../../../../application/ports/outbound/ImageGenConfigPort";
+import type { ImageGenPort } from "../../../../application/ports/outbound/ImageGenPort";
 import type { CompactionConfigPort } from "../../../../application/ports/outbound/CompactionConfigPort";
 import type { SchedulingConfigPort } from "../../../../application/ports/outbound/SchedulingConfigPort";
 import type { PortConfigPort } from "../../../../application/ports/outbound/PortConfigPort";
@@ -122,6 +123,8 @@ export interface WsCommandContext {
   readonly imageConfig?: ImageConfigPort;
   /** 生图渠道配置（config.get/set_imagegen；多渠道生图批 v1）。 */
   readonly imageGenConfig?: ImageGenConfigPort;
+  /** 生图渠道端口（config.verify_imagegen；凭证派生批 v2——verify + 动态清单）。 */
+  readonly imageGen?: ImageGenPort;
   /** SubAgent 调度预算读写面（config 族命令回口；未装配 → undefined）。 */
   readonly schedulingConfig?: SchedulingConfigPort;
   /** WS 端口配置读写面（config 族命令回口；未装配 → undefined）。 */

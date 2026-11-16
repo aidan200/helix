@@ -53,6 +53,7 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
     summary: null,
     voiceModels: null,
     imageGen: null,
+    imageGenVerify: {}, // 凭证派生批 v2：verify 回执态初始空
     kg: null,
     proxy: null,
     proxyInflight: false,

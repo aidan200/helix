@@ -11,6 +11,7 @@ import { PROTOCOL_VERSION } from "@helix/protocol";
 import type {
   ConfigGetImageGenCommand,
   ConfigSetImageGenCommand,
+  ConfigVerifyImageGenCommand,
   ConfigGetCompactionCommand,
   ConfigSetCompactionCommand,
   ConfigGetImageCommand,
@@ -156,4 +157,9 @@ export function configSetImageGenCommand(patch: {
   googleModel?: string;
 }): ConfigSetImageGenCommand {
   return { v: PROTOCOL_VERSION, type: "config.set_imagegen", payload: patch };
+}
+
+/** config.verify_imagegen：渠道连通验证 + 模型清单拉取（免费探活；凭证派生批 v2）。 */
+export function configVerifyImageGenCommand(payload: { channel: string }): ConfigVerifyImageGenCommand {
+  return { v: PROTOCOL_VERSION, type: "config.verify_imagegen", payload };
 }

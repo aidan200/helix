@@ -128,6 +128,7 @@ import {
   configGetVoiceModelsCommand,
   configGetImageGenCommand,
   configSetImageGenCommand,
+  configVerifyImageGenCommand,
   configSetVoiceModelsCommand,
   configSetPortCommand,
   diffGetCommand,
@@ -765,6 +766,11 @@ export const COMMAND_SURFACE = {
   setImageGenConfig: (deps) =>
     (patch: { defaultChannel?: string; openaiModel?: string; googleModel?: string }): boolean =>
       deps.send(configSetImageGenCommand(patch)),
+  /** 生图渠道连通验证 + 模型清单拉取（免费探活；凭证派生批 v2——结果帧驱动
+   *  topology.modelConfig.imageGenVerify，发现清单同步刷 discovered）。 */
+  verifyImageGen: (deps) =>
+    (channel: string): boolean =>
+      deps.send(configVerifyImageGenCommand({ channel })),
   /** ASR/TTS 模型配置拉取（语音设置分区进入；未请求态才发；模型配置接入 P0）。 */
   requestVoiceModelConfig: (deps) =>
     () => {

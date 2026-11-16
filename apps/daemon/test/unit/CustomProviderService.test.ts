@@ -47,6 +47,7 @@ function makeAuth(configuredIds: string[] = [], masked: Record<string, string> =
     apiKeyOf: () => undefined,
     credentialTypeOf: () => undefined,
     oauthExpiresOf: () => undefined,
+    oauthTokenOf: () => undefined, // OAuth 现值读面（生图订阅通道；mock 缺省无订阅态）
     apiKeysSnapshot: () => ({}),
   };
 }

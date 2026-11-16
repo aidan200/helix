@@ -812,6 +812,8 @@ async function assembleDaemonCore(
     taskStack,
     // T3 diff.get 命令回口（轮次 diff 查询面——sessionStack 透传）
     diff: sessionStack.diff,
+    // config.verify_imagegen 命令回口（凭证派生批 v2——sessionStack 透传）
+    imageGen: sessionStack.imageGen,
     // U1 manifest 去抖收尾（shutdown flush——测试 tmpdir 复活竞态免疫）
     manifestStore: sessionStack.manifestStore,
     kgResolvers,

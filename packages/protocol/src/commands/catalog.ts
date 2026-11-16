@@ -48,6 +48,7 @@ import type {
   ConfigGetVoiceModelsCommand,
   ConfigSetImageGenCommand,
   ConfigGetImageGenCommand,
+  ConfigVerifyImageGenCommand,
   AuthListCommand,
   AuthSetKeyCommand,
   AuthDeleteKeyCommand,
@@ -203,6 +204,7 @@ export type CommandEnvelope =
   | ConfigGetVoiceModelsCommand
   | ConfigSetImageGenCommand
   | ConfigGetImageGenCommand
+  | ConfigVerifyImageGenCommand
   | AuthListCommand
   | AuthSetKeyCommand
   | AuthDeleteKeyCommand
@@ -408,6 +410,7 @@ export const COMMAND_TYPES = [
   "config.get_voice_models",
   "config.set_imagegen",
   "config.get_imagegen",
+  "config.verify_imagegen",
   "auth.list",
   "auth.set_key",
   "auth.delete_key",

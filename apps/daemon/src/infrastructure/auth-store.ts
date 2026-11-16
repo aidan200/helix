@@ -228,6 +228,17 @@ export class AuthStore implements AuthStorePort {
     return parseAuthFile(this.filePath)[providerId]?.type;
   }
 
+  /** oauth 凭据现值读面（生图订阅通道用；非 oauth/缺失 → undefined）。 */
+  oauthTokenOf(providerId: string): { accessToken: string; accountId?: string } | undefined {
+    const cred = this.credentialOf(providerId);
+    if (cred?.type !== "oauth") return undefined;
+    const accountId = (cred as OAuthCredential & { accountId?: unknown }).accountId;
+    return {
+      accessToken: cred.access,
+      ...(typeof accountId === "string" && accountId !== "" ? { accountId } : {}),
+    };
+  }
+
   /** oauth 凭据过期时刻（ms epoch；UI 过期 chip 数据源；非 oauth/缺失 → undefined）。 */
   oauthExpiresOf(providerId: string): number | undefined {
     const cred = this.credentialOf(providerId);

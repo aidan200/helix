@@ -197,6 +197,8 @@ export interface WsDrivingDeps {
    * command.unimplemented，task/kg 族先例）。
    */
   readonly diff?: SessionStack["diff"];
+  /** 生图渠道端口（config.verify_imagegen 回口；凭证派生批 v2——sessionStack 透传）。 */
+  readonly imageGen?: SessionStack["imageGen"];
   /** kg 族命令回口解析器群（M29/M30 切片同源注入）。 */
   readonly kgResolvers: KgResolverGroup;
   readonly resourceService: ResourceService;
@@ -407,6 +409,7 @@ export function buildWsDriving(deps: WsDrivingDeps): WsDriving {
     compactionConfig: persistence.compactionConfig, // config 族命令回口（压缩参数）
     imageConfig: persistence.imageConfig, // 图片压缩配置（config.get/set_image；图片治理批）
     imageGenConfig: persistence.imageGenConfig, // 生图渠道配置（config.get/set_imagegen；多渠道生图批 v1）
+    ...(deps.imageGen !== undefined ? { imageGen: deps.imageGen } : {}), // config.verify_imagegen 回口（凭证派生批 v2）
     schedulingConfig: persistence.schedulingConfig, // config 族命令回口（SubAgent 调度预算）
     ...(deps.portConfig !== undefined ? { portConfig: deps.portConfig } : {}), // config 族命令回口（WS 端口；组合根注入）
     ...(deps.sandboxConfig !== undefined ? { sandboxConfig: deps.sandboxConfig } : {}), // config 族命令回口（沙箱开关；沙箱开关批）

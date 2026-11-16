@@ -87,6 +87,7 @@ const mc: ModelConfigState = {
     summary: null,
     voiceModels: null,
     imageGen: null,
+    imageGenVerify: {}, // 凭证派生批 v2：verify 回执态初始空
     kg: null,
     proxy: null,
     proxyInflight: false,

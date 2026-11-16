@@ -1,6 +1,8 @@
+import { IMAGEGEN_BASELINE_MODELS } from "@helix/protocol";
 import type {
   ImageGenAvailability,
   ImageGenChannel,
+  ImageGenModelListing,
   ImageGenRequest,
   ImageGenResult,
 } from "../../../application/ports/outbound/ImageGenPort";
@@ -37,9 +39,10 @@ export interface GoogleImageChannelOptions {
   readonly fetchImpl?: typeof fetch;
 }
 
-export const GOOGLE_IMAGE_DEFAULT_MODEL = "gemini-nano-banana-2.1";
+export const GOOGLE_IMAGE_DEFAULT_MODEL = IMAGEGEN_BASELINE_MODELS.google[0] ?? "gemini-nano-banana-2.1";
 
 const GENERATE_TIMEOUT_MS = 120_000;
+const LIST_TIMEOUT_MS = 20_000;
 const API_REVISION = "2026-05-20";
 
 export function createGoogleImageChannel(options: GoogleImageChannelOptions): ImageGenChannel {
@@ -56,6 +59,25 @@ export function createGoogleImageChannel(options: GoogleImageChannelOptions): Im
         return { ok: false, reason: "未配置 google API key（设置 → 模型录入）" };
       }
       return { ok: true };
+    },
+    async listModels(): Promise<ImageGenModelListing> {
+      if (!this.available().ok) throw new Error("google 渠道不可用：未配置 API key");
+      const apiKey = options.getApiKey() ?? "";
+      const response = await doFetch(`${baseUrl}/v1beta/models?pageSize=1000`, {
+        headers: { "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+      });
+      const payload = (await response.json().catch(() => ({}))) as GoogleModelsListResponse;
+      if (!response.ok) {
+        throw new Error(`google 模型列举 HTTP ${response.status}：${payload.error?.message ?? "无错误详情"}`);
+      }
+      // 生图模型命名启发（gemini-* 且含 image/nano-banana——interactions API 面；
+      // imagen-* 走 predict API 不在本渠道协议面故排除）
+      const models = (payload.models ?? [])
+        .map((m) => (m.name ?? "").replace(/^models\//, ""))
+        .filter((id) => /^gemini-/.test(id) && /(image|nano-banana)/.test(id))
+        .sort();
+      return { enumerable: true, models };
     },
     async generate(request: ImageGenRequest): Promise<ImageGenResult> {
       const availability = this.available();
@@ -106,5 +128,11 @@ export function createGoogleImageChannel(options: GoogleImageChannelOptions): Im
 interface GoogleInteractionsResponse {
   output_image?: { data?: string; mime_type?: string };
   interaction?: { output_image?: { data?: string; mime_type?: string } };
+  error?: { message?: string };
+}
+
+/** v1beta/models 列举响应（verify 动态发现面）。 */
+interface GoogleModelsListResponse {
+  models?: Array<{ name?: string }>;
   error?: { message?: string };
 }

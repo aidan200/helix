@@ -22,7 +22,7 @@ export class ImageGenConfigStore implements ImageGenConfigPort {
       key: "imagegen_config",
       parse: parseImageGenConfig,
       fallback,
-      clone: (v) => ({ ...v }),
+      clone: (v) => ({ ...v, discovered: { ...v.discovered } }),
       serialize: (v) => JSON.stringify(v),
       warnLabel: "ImageGenConfigStore",
     });
@@ -38,5 +38,14 @@ export class ImageGenConfigStore implements ImageGenConfigPort {
     const next = applyImageGenPatch(this.store.current(), patch);
     await this.store.set(next);
     return next;
+  }
+
+  /** verify 发现清单落库（config.verify_imagegen 成功路径内部写面；保留其他渠道条目）。 */
+  async recordDiscovered(channelId: string, models: readonly string[]): Promise<void> {
+    const current = this.store.current();
+    await this.store.set({
+      ...current,
+      discovered: { ...current.discovered, [channelId]: { models, fetchedAt: Date.now() } },
+    });
   }
 }

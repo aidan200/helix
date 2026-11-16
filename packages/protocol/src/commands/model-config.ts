@@ -304,9 +304,9 @@ export const VOICE_MODEL_FIELDS = [
 export interface ConfigSetImageGenPayload {
   /** 缺省生图渠道（"" = 自动：注册序取首个可用；枚举 IMAGEGEN_CHANNEL_IDS）。 */
   defaultChannel?: string;
-  /** openai 渠道默认模型 id（"" = 渠道内置默认 gpt-image-1.5）。 */
+  /** openai 渠道默认模型 id（"" = 渠道内置默认 = 基线清单首位）。 */
   openaiModel?: string;
-  /** google 渠道默认模型 id（"" = 渠道内置默认 gemini-nano-banana-2.1）。 */
+  /** google 渠道默认模型 id（"" = 渠道内置默认 = 基线清单首位）。 */
   googleModel?: string;
 }
 export interface ConfigSetImageGenCommand extends CommandFrame<ConfigSetImageGenPayload> {
@@ -319,12 +319,44 @@ export interface ConfigGetImageGenCommand extends CommandFrame<EmptyPayload> {
 }
 
 /**
+ * config.verify_imagegen 载荷：渠道连通验证 + 模型清单拉取（免费探活，
+ * 不发真实生成请求；对齐 auth.verify「每次真实请求不缓存」语义）。回执
+ * ConfigVerifyImageGenResultEvent。
+ */
+export interface ConfigVerifyImageGenPayload {
+  /** 待验证渠道 id（枚举 IMAGEGEN_CHANNEL_IDS；非法值回执 invalid_payload）。 */
+  channel: string;
+}
+export interface ConfigVerifyImageGenCommand extends CommandFrame<ConfigVerifyImageGenPayload> {
+  type: "config.verify_imagegen";
+}
+
+/**
  * 生图渠道 id 枚举（v1：openai/google；daemon 渠道注册表与 shell 下拉同源
  * 消费。新渠道接入时此处追加 + daemon 落驱动实现，配置字段同步扩）。注意：
  * 这是「协议面已知的渠道名清单」——渠道可用性（是否配了 key）是运行时
  * 事实，不在此表达。
  */
 export const IMAGEGEN_CHANNEL_IDS = ["openai", "google"] as const;
+
+/**
+ * 生图渠道静态基线模型清单（v2 凭证派生批）：随 helix 版本维护的已知模型
+ * 建议；渠道默认模型 = 清单首位。UI 模型下拉 = 基线 ∪ verify 动态发现
+ *（后端订阅通道不可枚举——服务端决定实际模型，仅静态建议）。
+ *
+ * 维护策略三层：①本静态基线（随版本更新）②可枚举渠道 verify 动态拉取
+ * 合并（openai key 模式 /v1/models；google v1beta/models）③用户自由覆写
+ *（datalist 形态，永远兜底——新模型上线当天即可用）。
+ */
+export const IMAGEGEN_BASELINE_MODELS: Readonly<Record<(typeof IMAGEGEN_CHANNEL_IDS)[number], readonly string[]>> = {
+  openai: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1-mini"],
+  google: [
+    "gemini-nano-banana-2.1",
+    "gemini-3-pro-image",
+    "gemini-3.1-flash-image",
+    "gemini-3.1-flash-lite-image",
+  ],
+};
 
 // ── v0.2 新增：auth 管理族（契约 C §1.3；G-6 定名） ──
 
