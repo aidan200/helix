@@ -20,6 +20,7 @@ import GeneralSettingsSection from "./ui/GeneralSettingsSection";
 import McpSettingsSection from "./ui/McpSettingsSection";
 import SkillsSettingsSection from "./ui/SkillsSettingsSection";
 import VoiceSettingsSection from "./ui/VoiceSettingsSection";
+import ImageGenSettingsSection from "./ui/ImageGenSettingsSection";
 import SettingsNav, {
   SETTINGS_SECTIONS,
   type SettingsSectionId,
@@ -64,6 +65,7 @@ const SettingsPage = function SettingsPage({ path, onOpenStewardMemory }: { path
         {section === "mcp" && <McpSettingsSection />}
         {section === "skills" && <SkillsSettingsSection />}
         {section === "voice" && <VoiceSettingsSection />}
+        {section === "imagegen" && <ImageGenSettingsSection />}
       </AppLayout>
     </div>
   );

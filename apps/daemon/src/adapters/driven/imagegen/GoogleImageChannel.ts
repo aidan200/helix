@@ -1,4 +1,3 @@
-import type { Credential } from "@earendil-works/pi-ai";
 import type {
   ImageGenAvailability,
   ImageGenChannel,
@@ -26,8 +25,10 @@ import type {
  */
 
 export interface GoogleImageChannelOptions {
-  /** auth.json 现值读面（google provider 凭据）。 */
-  readonly getCredential: () => Credential | undefined;
+  /** auth.json 现值读面（google API key；缺失 → undefined）。 */
+  readonly getApiKey: () => string | undefined;
+  /** 凭据形态读面（oauth 判据——不在本渠道范围）。 */
+  readonly getCredentialType: () => "api_key" | "oauth" | undefined;
   /** 配置面模型 getter（imagegen_config.googleModel；"" = 渠道内置默认）。 */
   readonly getModel?: () => string;
   /** API base（缺省官方；测试用）。 */
@@ -48,22 +49,18 @@ export function createGoogleImageChannel(options: GoogleImageChannelOptions): Im
     id: "google",
     label: "Google（Nano Banana 系列）",
     available(): ImageGenAvailability {
-      const credential = options.getCredential();
-      if (credential === undefined) {
-        return { ok: false, reason: "未配置 google 凭据（设置 → 模型录入 API key）" };
-      }
-      if (credential.type === "oauth") {
+      if (options.getCredentialType() === "oauth") {
         return { ok: false, reason: "oauth 登录态不在本渠道范围（需 Gemini API key）" };
       }
-      if (credential.key === undefined || credential.key.trim() === "") {
-        return { ok: false, reason: "google API key 为空（设置 → 模型重新录入）" };
+      if ((options.getApiKey() ?? "").trim() === "") {
+        return { ok: false, reason: "未配置 google API key（设置 → 模型录入）" };
       }
       return { ok: true };
     },
     async generate(request: ImageGenRequest): Promise<ImageGenResult> {
       const availability = this.available();
       if (!availability.ok) throw new Error(`google 渠道不可用：${availability.reason}`);
-      const credential = options.getCredential();
+      const apiKey = options.getApiKey() ?? "";
       const configuredModel = options.getModel?.() ?? "";
       const model = request.model?.trim() || configuredModel.trim() || GOOGLE_IMAGE_DEFAULT_MODEL;
 
@@ -81,7 +78,7 @@ export function createGoogleImageChannel(options: GoogleImageChannelOptions): Im
       const response = await doFetch(`${baseUrl}/v1beta/interactions`, {
         method: "POST",
         headers: {
-          "x-goog-api-key": credential?.key ?? "",
+          "x-goog-api-key": apiKey,
           "Content-Type": "application/json",
           "Api-Revision": API_REVISION,
         },

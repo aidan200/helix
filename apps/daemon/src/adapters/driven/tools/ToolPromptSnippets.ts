@@ -37,6 +37,8 @@ export const TOOL_PROMPT_SNIPPETS: Readonly<Record<string, string>> = {
   agent_park: "挂起运行中的 SubAgent 实例（完成当前工具调用后暂停，上下文保留零消耗；用户要求暂停某工作时用）",
   agent_resume: "恢复挂起的 SubAgent 实例（同会话从断点继续）",
   browser: "操控浏览器（action 分发：开 tab/eval/点击/滚动/截图等，携带登录态）",
+  generate_image:
+    "生成或编辑图片（多渠道：openai gpt-image / google Nano Banana；图生图传 images 参考图路径；结果直接展示不落盘）",
   kg: "查询项目知识图谱（只读：search 关键词检索 → get 节点全量 / affected 锚反查——改代码前用文件或符号反查管辖节点，id 取自返回行）",
   "kg-update":
     "知识图谱即时落账（supersede 推翻节点 / createNode 沉淀新知识——scene 适用场景必填 / updateNode 补全节点元数据（仅限 scene 等，内容改动走候选人审）/ addEdge 建知识边（srcId+verb+dstId，verb 封闭词表）；iterationId 缺省服务端机械解析，显式传参仅作覆盖；proposeCandidate/decideCandidate 候选台账操作）",

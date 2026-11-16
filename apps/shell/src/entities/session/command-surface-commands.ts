@@ -126,6 +126,8 @@ import {
   configGetKgCommand,
   configSetKgCommand,
   configGetVoiceModelsCommand,
+  configGetImageGenCommand,
+  configSetImageGenCommand,
   configSetVoiceModelsCommand,
   configSetPortCommand,
   diffGetCommand,
@@ -751,6 +753,18 @@ export const COMMAND_SURFACE = {
    *  部分更新语义：携带项写入，未携带项保留现值。send 返回值透传（code-review H8）。 */
   setKgConfig: (deps) =>
     (patch: { similarityWarn?: number; similarityDup?: number }): boolean => deps.send(configSetKgCommand(patch)),
+  /** 生图渠道配置拉取（生图设置分区进入；未请求态才发；多渠道生图批 v1）。 */
+  requestImageGenConfig: (deps) =>
+    () => {
+      if (deps.getTopology().modelConfig.imageGen === null) {
+        deps.send(configGetImageGenCommand());
+      }
+    },
+  /** 生图渠道配置写入（运行期即热——下一次生图即用新值）。
+   *  部分更新语义：携带项写入；空串 = 回落自动/渠道内置默认。send 返回值透传。 */
+  setImageGenConfig: (deps) =>
+    (patch: { defaultChannel?: string; openaiModel?: string; googleModel?: string }): boolean =>
+      deps.send(configSetImageGenCommand(patch)),
   /** ASR/TTS 模型配置拉取（语音设置分区进入；未请求态才发；模型配置接入 P0）。 */
   requestVoiceModelConfig: (deps) =>
     () => {

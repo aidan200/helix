@@ -52,6 +52,7 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
     sandbox: null,
     summary: null,
     voiceModels: null,
+    imageGen: null,
     kg: null,
     proxy: null,
     proxyInflight: false,
@@ -116,8 +117,10 @@ describe("S2 设置页实页化", () => {
     // skills 批：追加「技能管理」分区（用户级技能单源管理面）→ 四分区；
     // 语音输入批：追加「语音输入」分区（provider/key）→ 五分区；
     // V2.5 收官批：追加「管家」分区 → 六分区；
-    // 管家配置并轨批：管家分区退役（启用/语音播报并通用、模型槽位并智能体页）→ 五分区
-    expect(nav.querySelectorAll(".set-nav-item")).toHaveLength(5);
+    // 管家配置并轨批：管家分区退役（启用/语音播报并通用、模型槽位并智能体页）→ 五分区；
+    // 多渠道生图批 v1：追加「生图」分区（渠道与模型配置面）→ 六分区
+    expect(nav.querySelectorAll(".set-nav-item")).toHaveLength(6);
+    expect(nav.querySelector('[data-section="imagegen"]')!.textContent).toBe("生图");
     expect(nav.querySelector('[data-section="steward"]')).toBeNull();
     expect(nav.querySelector('[data-section="general"]')!.textContent).toBe("通用设置");
     expect(nav.querySelector('[data-section="mcp"]')!.textContent).toBe("MCP 服务");

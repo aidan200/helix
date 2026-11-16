@@ -86,6 +86,7 @@ const mc: ModelConfigState = {
     sandbox: null,
     summary: null,
     voiceModels: null,
+    imageGen: null,
     kg: null,
     proxy: null,
     proxyInflight: false,

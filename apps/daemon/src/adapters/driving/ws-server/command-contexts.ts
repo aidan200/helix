@@ -16,6 +16,7 @@ import type { AgentOrchestrationPort } from "../../../application/ports/inbound/
 import type { SessionDirectoryPort } from "../../../application/ports/inbound/SessionDirectoryPort";
 import type { ModelPort } from "../../../application/ports/inbound/ModelPort";
 import type { ImageConfigPort } from "../../../application/ports/outbound/ImageConfigPort";
+import type { ImageGenConfigPort } from "../../../application/ports/outbound/ImageGenConfigPort";
 import type { CompactionConfigPort } from "../../../application/ports/outbound/CompactionConfigPort";
 import type { SchedulingConfigPort } from "../../../application/ports/outbound/SchedulingConfigPort";
 import type { PortConfigPort } from "../../../application/ports/outbound/PortConfigPort";
@@ -125,6 +126,8 @@ export interface WsServerAdapterDeps {
   /** ASR/TTS 模型配置读写面（config.get/set_voice_models 命令族——
    *  模型配置接入 P0；未装配 → undefined，handler 回 unimplemented）。 */
   readonly voiceModelConfig?: VoiceModelConfigPort;
+  /** 生图渠道配置（config.get/set_imagegen；多渠道生图批 v1）。 */
+  readonly imageGenConfig?: ImageGenConfigPort;
   /** 提权申请仲裁面（ask.answer 命令回口；可选——测试缺省回 unimplemented）。 */
   readonly askService?: AskService;
   /** 登录流程编排面（auth.login/respond/cancel/logout 命令回口，订阅登录批；
@@ -400,6 +403,7 @@ export function createCommandContexts(deps: WsServerAdapterDeps, helpers: Contex
       summaryConfig: deps.summaryConfig,
       kgConfig: deps.kgConfig,
       voiceModelConfig: deps.voiceModelConfig,
+      imageGenConfig: deps.imageGenConfig,
       askService: deps.askService,
       authLogin: deps.authLogin,
       system: deps.system,

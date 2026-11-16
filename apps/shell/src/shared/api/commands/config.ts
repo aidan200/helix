@@ -9,6 +9,8 @@
 
 import { PROTOCOL_VERSION } from "@helix/protocol";
 import type {
+  ConfigGetImageGenCommand,
+  ConfigSetImageGenCommand,
   ConfigGetCompactionCommand,
   ConfigSetCompactionCommand,
   ConfigGetImageCommand,
@@ -138,4 +140,20 @@ export function configSetVoiceModelsCommand(patch: {
   ttsStreamModel?: string;
 }): ConfigSetVoiceModelsCommand {
   return { v: PROTOCOL_VERSION, type: "config.set_voice_models", payload: patch };
+}
+
+/** config.get_imagegen：生图渠道配置读面（全局命令；多渠道生图批 v1）。
+ * 命名辨析：与「图片压缩配置」config.get_image 互不相干。 */
+export function configGetImageGenCommand(): ConfigGetImageGenCommand {
+  return { v: PROTOCOL_VERSION, type: "config.get_imagegen", payload: {} };
+}
+
+/** config.set_imagegen：生图渠道配置写面（运行期即热——下一次生图即用新值）。
+ * 部分更新语义：携带项写入，未携带项保留现值；空串 = 回落自动/渠道内置默认。 */
+export function configSetImageGenCommand(patch: {
+  defaultChannel?: string;
+  openaiModel?: string;
+  googleModel?: string;
+}): ConfigSetImageGenCommand {
+  return { v: PROTOCOL_VERSION, type: "config.set_imagegen", payload: patch };
 }

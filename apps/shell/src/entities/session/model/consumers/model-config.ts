@@ -48,6 +48,8 @@ export const MODEL_CONFIG_EVENT_TYPES = [
   "config.set_kg.result",
   "config.get_voice_models.result",
   "config.set_voice_models.result",
+  "config.get_imagegen.result",
+  "config.set_imagegen.result",
   "auth.list.result",
   "auth.set_key.result",
   "auth.delete_key.result",
@@ -212,6 +214,14 @@ export function applyModelConfigEvent(topo: TopologyState, frame: EventEnvelope)
     case "config.set_voice_models.result":
       // ASR/TTS 模型配置写回执（state = 写入后新现态回读——回填不乐观）
       next = { ...mc, voiceModels: { sttModel: frame.payload.state.sttModel, sttSiliconflowModel: frame.payload.state.sttSiliconflowModel, sttRealtimeModel: frame.payload.state.sttRealtimeModel, ttsModel: frame.payload.state.ttsModel, ttsStreamModel: frame.payload.state.ttsStreamModel } };
+      break;
+    case "config.get_imagegen.result":
+      // 生图渠道配置读回执（多渠道生图批 v1；get = 全量生效态）
+      next = { ...mc, imageGen: { defaultChannel: frame.payload.defaultChannel, openaiModel: frame.payload.openaiModel, googleModel: frame.payload.googleModel } };
+      break;
+    case "config.set_imagegen.result":
+      // 生图渠道配置写回执（state = 写入后新现态回读——回填不乐观）
+      next = { ...mc, imageGen: { defaultChannel: frame.payload.state.defaultChannel, openaiModel: frame.payload.state.openaiModel, googleModel: frame.payload.state.googleModel } };
       break;
     case "auth.list.result":
       next = replaceAuth(mc, frame.payload.providers);

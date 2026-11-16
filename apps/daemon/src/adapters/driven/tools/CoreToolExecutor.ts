@@ -48,6 +48,7 @@ import {
 import { createWebSearchTool } from "./web/WebSearchTool";
 import { createWebFetchTool } from "./web/WebFetchTool";
 import { createBrowserTool } from "./web/BrowserTools";
+import { createImageGenTool, type ImageGenToolDeps } from "./imagegen/ImageGenTool";
 import { createAgentSpawnTool, createAgentSendTool, createAgentStatusTool, createAgentInspectTool, createAgentParkTool, createAgentResumeTool } from "./agent/AgentOrchestrationTools";
 import { type CoordToolDeps, createCoordClaimTool, createCoordQueryTool, createCoordReleaseTool } from "./coord/CoordTools";
 import { imagesOfContent } from "../../../application/services/images";
@@ -180,6 +181,13 @@ export interface CoreToolExecutorOptions {
    * （SubAgent 子进程）只传 cwd，子进程无动态族。
    */
   readonly browser?: BrowserPort;
+  /**
+   * 生图渠道注入面（多渠道生图批 v1）：generate_image 无条件注册
+   *（codemode 同款——声明面可见性归 profile；缺席 = stub 版执行响亮报
+   * 「未装配」，resolveNames 声明即注册恒成立，测试 rig 零适配）。
+   * 渠道可用性是运行时事实——无 key 环境工具报错教配置，不静默缺席。
+   */
+  readonly imageGen?: ImageGenToolDeps;
   /** browser open 的 tab 归属（owner 维度回收/观测；缺省 "main"）。 */
   readonly ownerId?: string;
   /**
@@ -395,6 +403,17 @@ export class CoreToolExecutor implements ToolExecutorPort {
         }),
       );
     }
+    // 多渠道生图批 v1：generate_image 无条件注册（codemode 模式——可见性
+    // 归 profile 声明面；deps 缺席 = stub 版响亮报错，渠道可用性运行时判定）
+    tools.push(
+      createImageGenTool(
+        options.imageGen ?? {
+          generate: () => {
+            throw new Error("生图渠道未装配（executor 未注入 imageGen deps——测试/子进程形态）");
+          },
+        },
+      ),
+    );
     if (options.kg !== undefined) {
       // kg 双工具（T3.3）：kg 只读面恒注册；kg-update 即时落账面仅在 write
       // 注入时注册（T2.2 write 转可选——编排主 agent 只读形态不注册写面）

@@ -18,8 +18,16 @@ import type {
   ConfigGetVoiceModelsResultEvent,
   ConfigSetVoiceModelsResultEvent,
   ConfigSetVoiceModelsPayload,
+  ConfigGetImageGenResultEvent,
+  ConfigSetImageGenResultEvent,
 } from "@helix/protocol";
-import { PROTOCOL_VERSION, SYSTEM_SESSION_ID, VOICE_MODEL_FIELDS } from "@helix/protocol";
+import {
+  PROTOCOL_VERSION,
+  SYSTEM_SESSION_ID,
+  VOICE_MODEL_FIELDS,
+  IMAGEGEN_CONFIG_FIELDS,
+  IMAGEGEN_CHANNEL_IDS,
+} from "@helix/protocol";
 import type { WsCommandContext } from "./context";
 import { reportInternalFailure } from "./payload-guards";
 import { isValidProxyUrl } from "@helix/protocol";
@@ -606,3 +614,76 @@ export function handleConfigSetVoiceModels(ctx: WsCommandContext): void {
     })
     .catch((err) => reportInternalFailure(ctx, err));
 }
+
+// ── config.imagegen 族（多渠道生图批 v1；默认渠道 + 各渠道默认模型。
+//    命名辨析：与「图片压缩配置」config.get/set_image 互不相干）──
+
+/** config.get_imagegen：生图渠道配置读面（点对点回执；全量生效态）。 */
+export function handleConfigGetImageGen(ctx: WsCommandContext): void {
+  if (ctx.imageGenConfig === undefined) {
+    return ctx.commandError(ctx.type, "command.unimplemented", "config 族命令未装配（imageGenConfig）");
+  }
+  const sender = ctx.ws.data.sender ?? ctx.rawSender();
+  const frame: ConfigGetImageGenResultEvent = {
+    v: PROTOCOL_VERSION,
+    sessionId: SYSTEM_SESSION_ID,
+    channel: "model",
+    type: "config.get_imagegen.result",
+    payload: ctx.imageGenConfig.current(),
+  };
+  ctx.sendNow(sender, frame);
+}
+
+/** config.set_imagegen：生图渠道配置写面（点对点回执；部分更新合并写 +
+ *  类型闸：携带字段须 string（空串 = 回落自动/渠道默认）；defaultChannel
+ *  须为 IMAGEGEN_CHANNEL_IDS 值或空串（自动）；至少携带一项）。 */
+export function handleConfigSetImageGen(ctx: WsCommandContext): void {
+  if (ctx.imageGenConfig === undefined) {
+    return ctx.commandError(ctx.type, "command.unimplemented", "config 族命令未装配（imageGenConfig）");
+  }
+  const sender = ctx.ws.data.sender ?? ctx.rawSender();
+  const patch: Record<string, string> = {};
+  let seen = false;
+  for (const field of IMAGEGEN_CONFIG_FIELDS) {
+    const value = (ctx.payload as Record<string, unknown>)[field];
+    if (value === undefined) continue;
+    if (typeof value !== "string") {
+      return ctx.commandError(ctx.type, "command.invalid_payload", `payload.${field} 应为 string（空串 = 回落自动/默认）`);
+    }
+    if (field === "defaultChannel" && !isValidImageGenChannelValue(value)) {
+      return ctx.commandError(
+        ctx.type,
+        "command.invalid_payload",
+        `payload.defaultChannel 应为 openai/google 或空串（自动；收到 ${JSON.stringify(value)}）`,
+      );
+    }
+    patch[field] = value;
+    seen = true;
+  }
+  if (!seen) {
+    return ctx.commandError(
+      ctx.type,
+      "command.invalid_payload",
+      `payload 至少携带一项（${IMAGEGEN_CONFIG_FIELDS.join("/")}）`,
+    );
+  }
+  void ctx.imageGenConfig
+    .set(patch)
+    .then((state) => {
+      const frame: ConfigSetImageGenResultEvent = {
+        v: PROTOCOL_VERSION,
+        sessionId: SYSTEM_SESSION_ID,
+        channel: "model",
+        type: "config.set_imagegen.result",
+        payload: { state },
+      };
+      ctx.sendNow(sender, frame);
+    })
+    .catch((err) => reportInternalFailure(ctx, err));
+}
+
+/** defaultChannel 值域闸（IMAGEGEN_CHANNEL_IDS ∪ 空串——协议契约单源）。 */
+function isValidImageGenChannelValue(value: string): boolean {
+  return value === "" || (IMAGEGEN_CHANNEL_IDS as readonly string[]).includes(value);
+}
+

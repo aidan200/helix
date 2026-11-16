@@ -1,4 +1,3 @@
-import type { Credential } from "@earendil-works/pi-ai";
 import type {
   ImageGenAvailability,
   ImageGenChannel,
@@ -13,18 +12,21 @@ import type {
  * 图生图/编辑（images 入参）= POST /v1/images/edits（multipart FormData
  * image[] 字段——gpt-image 系列多参考图官方形态）。
  *
- * 认证：auth.json 单源（AD-2）——getCredential getter 读现值（换 key 下次
- * 生效）；仅 api_key 形态可用（oauth 订阅登录态不覆盖 images 端点——
- * codex 内置通道走 ChatGPT 后端是它自家的事，API 直连必须 key）。
+ * 认证：auth.json 单源（AD-2）——AuthStorePort 双 getter 读现值（换 key
+ * 下次生效）；仅 api_key 形态可用（oauth 订阅登录态不覆盖 images 端点
+ * ——codex 内置通道走 ChatGPT 后端是它自家的事，API 直连必须 key）。
  *
- * 模型：缺省 gpt-image-1.5（配置 openaiModel 覆盖 → 请求 model 参数再覆盖）。
- * 宽高比映射：gpt-image 正档仅 1024²/1536x1024/1024x1536——16:9/9:16 取
- * 最接近的 3:2/2:3（近似，note 注记教 LLM/用户真相）；未知值不带 size。
+ * 模型：缺省 gpt-image-1.5（配置 openaiModel 覆盖 → 请求 model 参数再
+ * 覆盖）。宽高比映射：gpt-image 正档仅 1024²/1536x1024/1024x1536——
+ * 16:9/9:16 取最接近的 3:2/2:3（近似，note 注记教 LLM/用户真相）；
+ * 未知值不带 size。
  */
 
 export interface OpenAiImageChannelOptions {
-  /** auth.json 现值读面（openai provider 凭据）。 */
-  readonly getCredential: () => Credential | undefined;
+  /** auth.json 现值读面（openai API key；OAuth/缺失 → undefined）。 */
+  readonly getApiKey: () => string | undefined;
+  /** 凭据形态读面（oauth 判据——订阅登录态不支持图像端点）。 */
+  readonly getCredentialType: () => "api_key" | "oauth" | undefined;
   /** 配置面模型 getter（imagegen_config.openaiModel；"" = 渠道内置默认）。 */
   readonly getModel?: () => string;
   /** API base（缺省官方；测试/代理用）。 */
@@ -56,25 +58,21 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
     id: "openai",
     label: "OpenAI（gpt-image 系列）",
     available(): ImageGenAvailability {
-      const credential = options.getCredential();
-      if (credential === undefined) {
-        return { ok: false, reason: "未配置 openai 凭据（设置 → 模型录入 API key）" };
-      }
-      if (credential.type === "oauth") {
+      if (options.getCredentialType() === "oauth") {
         return { ok: false, reason: "oauth 订阅登录态不支持图像生成端点（需 API key）" };
       }
-      if (credential.key === undefined || credential.key.trim() === "") {
-        return { ok: false, reason: "openai API key 为空（设置 → 模型重新录入）" };
+      if ((options.getApiKey() ?? "").trim() === "") {
+        return { ok: false, reason: "未配置 openai API key（设置 → 模型录入）" };
       }
       return { ok: true };
     },
     async generate(request: ImageGenRequest): Promise<ImageGenResult> {
-      const credential = options.getCredential();
       const availability = this.available();
       if (!availability.ok) throw new Error(`openai 渠道不可用：${availability.reason}`);
+      const apiKey = options.getApiKey() ?? "";
       const configuredModel = options.getModel?.() ?? "";
       const model = request.model?.trim() || configuredModel.trim() || OPENAI_IMAGE_DEFAULT_MODEL;
-      const headers: Record<string, string> = { Authorization: `Bearer ${credential?.key ?? ""}` };
+      const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
       const size = request.aspectRatio !== undefined ? OPENAI_SIZE_BY_RATIO[request.aspectRatio] : undefined;
 
       let response: Response;

@@ -29,6 +29,7 @@ const ALLOWED = [
   "application/services/imageConfig",
   "application/summary/summaryConfig",
   "application/voice/voiceModelConfig",
+  "application/services/imagegen/imagegenConfig", // 多渠道生图批 v1（KV 配置纯函数单源）
 ];
 
 function walk(dir: string): string[] {

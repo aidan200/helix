@@ -13,6 +13,7 @@ import { SchedulingConfigStore } from "../../adapters/driven/sqlite-session/Sche
 import { SandboxConfigStore } from "../../adapters/driven/sqlite-session/SandboxConfigStore";
 import { ProxyConfigStore } from "../../adapters/driven/sqlite-session/ProxyConfigStore";
 import { VoiceModelConfigStore } from "../../adapters/driven/sqlite-session/VoiceModelConfigStore";
+import { ImageGenConfigStore } from "../../adapters/driven/sqlite-session/ImageGenConfigStore";
 import { McpConfigStore } from "../../adapters/driven/sqlite-session/McpConfigStore";
 import { RuntimeConfigStore } from "../../adapters/driven/sqlite-session/RuntimeConfigStore";
 import { ResourceStateStore } from "../../adapters/driven/sqlite-session/ResourceStateStore";
@@ -40,6 +41,7 @@ export interface PersistenceStack {
   readonly sandboxConfig: SandboxConfigStore;
   readonly proxyConfig: ProxyConfigStore;
   readonly voiceModelConfig: VoiceModelConfigStore;
+  readonly imageGenConfig: ImageGenConfigStore;
   readonly mcpConfig: McpConfigStore;
   readonly resourceState: ResourceStateStore;
 }
@@ -79,8 +81,11 @@ export function buildPersistence(deps: {
   // ASR/TTS 模型配置（KV 单键 JSON voice_model_config；模型配置接入 P0——
   // 缺省回落 DEFAULT_VOICE_MODEL_CONFIG（= 原硬编码常量），运行期即热）
   const voiceModelConfig = new VoiceModelConfigStore(runtimeConfig);
+  // 生图渠道配置（KV 单键 JSON imagegen_config；多渠道生图批 v1——缺省
+  // 回落 DEFAULT_IMAGE_GEN_CONFIG（自动渠道+渠道内置默认模型），运行期即热）
+  const imageGenConfig = new ImageGenConfigStore(runtimeConfig);
   // MCP server 声明面（config 瘦身批：mcp_server 表——config.json 段退役）
   const mcpConfig = new McpConfigStore(writeQueue);
   const resourceState = new ResourceStateStore(writeQueue);
-  return { writeQueue, repository, traceQuery, runtimeConfig, defaultModel, defaultThinking, compactionConfig, imageConfig, schedulingConfig, sandboxConfig, proxyConfig, voiceModelConfig, mcpConfig, resourceState };
+  return { writeQueue, repository, traceQuery, runtimeConfig, defaultModel, defaultThinking, compactionConfig, imageConfig, schedulingConfig, sandboxConfig, proxyConfig, voiceModelConfig, imageGenConfig, mcpConfig, resourceState };
 }

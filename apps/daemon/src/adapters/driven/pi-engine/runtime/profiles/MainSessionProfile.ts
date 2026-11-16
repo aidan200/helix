@@ -80,6 +80,10 @@ export const MainSessionProfile: AgentProfile = {
     "agent_resume",
     // 动态族（单 browser 工具 + action 参数；条件注册——CoreToolExecutor options.browser）
     "browser",
+    // 多渠道生图批 v1：generate_image（openai/google 双渠道；条件注册
+    //——CoreToolExecutor options.imageGen，主会话恒注入；渠道可用性
+    // 运行时判定，无 key 响亮报错教配置）
+    "generate_image",
     // kg 双工具（T3.3，CL-4/CL-3）：只读查询面 + 即时落账面
     //（AD-14 协议行兑现在 edit 现场——findings 收口通道之外的第二通道）
     "kg",

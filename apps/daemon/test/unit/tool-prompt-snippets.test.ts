@@ -11,7 +11,7 @@ import { SubAgentKgWriterProfile } from "../../src/adapters/driven/pi-engine/run
  */
 
 describe("ToolPromptSnippets 注册表（M6 T2）", () => {
-  test("① 三 profile 全集全覆盖：main 28 名 + subagent 15 名 + kg-writer 14 名均有非空 snippet（批E 工具化 +memory_search main/worker/kg-writer 同扩——worker 家族字面量清单奇偶同步；reviewer 派生断言同批跟随）", () => {
+  test("① 三 profile 全集全覆盖：main 29 名 + subagent 15 名 + kg-writer 14 名均有非空 snippet（批E 工具化 +memory_search main/worker/kg-writer 同扩——worker 家族字面量清单奇偶同步；reviewer 派生断言同批跟随）", () => {
     for (const name of MainSessionProfile.tools) {
       expect(TOOL_PROMPT_SNIPPETS[name], `main 工具 ${name} 缺 snippet`).toBeTruthy();
     }
@@ -21,7 +21,7 @@ describe("ToolPromptSnippets 注册表（M6 T2）", () => {
     for (const name of SubAgentKgWriterProfile.tools) {
       expect(TOOL_PROMPT_SNIPPETS[name], `kg-writer 工具 ${name} 缺 snippet`).toBeTruthy();
     }
-    // 全集形状锚定（ResourceService toolsCatalog 同源）：main 28 / subagent 15
+    // 全集形状锚定（ResourceService toolsCatalog 同源）：main 29 / subagent 15
     //（T3-B +agent_inspect；T3.3 +kg；T1.4 +plan 三工具 AD-6①；
     // T2.4 +task_create 仅 main，AD-7；D3 +task_report 仅 main；W1-B +codegraph R5；D8 W-R6 -kg-update
     // 收权；⑤ 链 C +agent_park/agent_resume 仅 main，P1；main-session plan 批
@@ -29,7 +29,7 @@ describe("ToolPromptSnippets 注册表（M6 T2）", () => {
     // main/worker 同扩；提权申请批 +permission_request main/worker 同扩；批E
     // 工具化 +memory_search main/worker 同扩）；
     // kg-writer = subagent 去 edit-lines/permission_request + kg-update（14，豁免面——提权裸跑不渗入图谱产出面）
-    expect(MainSessionProfile.tools).toHaveLength(28); // codemode 批 +codemode（仅 main）；批E +memory_search
+    expect(MainSessionProfile.tools).toHaveLength(29); // 多渠道生图批 +generate_image（仅 main）；codemode 批 +codemode（仅 main）；批E +memory_search
     expect(SubAgentProfile.tools).toHaveLength(15); // 批E 工具化 +memory_search
     expect(SubAgentKgWriterProfile.tools).toHaveLength(14); // 批E +memory_search（奇偶跟随 worker）
   });
@@ -54,6 +54,7 @@ describe("ToolPromptSnippets 注册表（M6 T2）", () => {
         "coord_release",
         "edit",
         "edit-lines",
+        "generate_image",
         "grep",
         "kg",
         "kg-update",

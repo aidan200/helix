@@ -29,6 +29,7 @@ import type {
 } from "@helix/protocol";
 import type { ModelPort } from "../../../../application/ports/inbound/ModelPort";
 import type { ImageConfigPort } from "../../../../application/ports/outbound/ImageConfigPort";
+import type { ImageGenConfigPort } from "../../../../application/ports/outbound/ImageGenConfigPort";
 import type { CompactionConfigPort } from "../../../../application/ports/outbound/CompactionConfigPort";
 import type { SchedulingConfigPort } from "../../../../application/ports/outbound/SchedulingConfigPort";
 import type { PortConfigPort } from "../../../../application/ports/outbound/PortConfigPort";
@@ -119,6 +120,8 @@ export interface WsCommandContext {
   readonly compactionConfig?: CompactionConfigPort;
   /** 图片压缩配置（config.get/set_image；图片治理批）。 */
   readonly imageConfig?: ImageConfigPort;
+  /** 生图渠道配置（config.get/set_imagegen；多渠道生图批 v1）。 */
+  readonly imageGenConfig?: ImageGenConfigPort;
   /** SubAgent 调度预算读写面（config 族命令回口；未装配 → undefined）。 */
   readonly schedulingConfig?: SchedulingConfigPort;
   /** WS 端口配置读写面（config 族命令回口；未装配 → undefined）。 */

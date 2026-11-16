@@ -34,14 +34,13 @@ export function isValidImageGenChannel(value: string): boolean {
  * ——纯函数不做拒绝，保持合并语义单一。
  */
 export function applyImageGenPatch(current: ImageGenConfigState, patch: ImageGenConfigPatch): ImageGenConfigState {
-  const next: Record<string, string> = { ...current };
-  const patchRec = patch as Record<string, string | undefined>;
-  for (const field of IMAGEGEN_CONFIG_FIELDS) {
-    const value = patchRec[field];
-    if (value === undefined) continue;
-    next[field] = value.trim();
-  }
-  return { defaultChannel: next.defaultChannel, openaiModel: next.openaiModel, googleModel: next.googleModel };
+  const pick = (next: string, value: string | undefined): string =>
+    value === undefined ? next : value.trim();
+  return {
+    defaultChannel: pick(current.defaultChannel, patch.defaultChannel),
+    openaiModel: pick(current.openaiModel, patch.openaiModel),
+    googleModel: pick(current.googleModel, patch.googleModel),
+  };
 }
 
 /** KV JSON 原值 → 全量态（非法 JSON/非对象 → undefined 保持最近已知值；脏字段回落 ""）。 */
@@ -55,12 +54,13 @@ export function parseImageGenConfig(raw: string | undefined): ImageGenConfigStat
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const rec = parsed as Record<string, unknown>;
-  const out: Record<string, string> = { ...DEFAULT_IMAGE_GEN_CONFIG };
-  for (const field of IMAGEGEN_CONFIG_FIELDS) {
-    const value = rec[field];
-    if (typeof value === "string" && value.trim() !== "") {
-      out[field] = value.trim();
-    }
-  }
-  return { defaultChannel: out.defaultChannel, openaiModel: out.openaiModel, googleModel: out.googleModel };
+  const field = (name: string): string => {
+    const value = rec[name];
+    return typeof value === "string" && value.trim() !== "" ? value.trim() : "";
+  };
+  return {
+    defaultChannel: field("defaultChannel"),
+    openaiModel: field("openaiModel"),
+    googleModel: field("googleModel"),
+  };
 }

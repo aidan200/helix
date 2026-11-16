@@ -128,6 +128,10 @@ export function summarizeEvent(event: EventEnvelope): string {
       return `config-get-voice-models-result:${event.payload.sttModel}:${event.payload.ttsStreamModel}`;
     case "config.set_voice_models.result":
       return `config-set-voice-models-result:${event.payload.state.sttModel}`;
+    case "config.get_imagegen.result":
+      return `config-get-imagegen-result:${event.payload.defaultChannel}:${event.payload.googleModel}`;
+    case "config.set_imagegen.result":
+      return `config-set-imagegen-result:${event.payload.state.defaultChannel}:${event.payload.state.openaiModel}`;
     case "auth.list.result":
       return `auth-list-result:${event.payload.providers.length}:${event.payload.providers[0]?.configured ?? "-"}`;
     case "auth.set_key.result":
@@ -513,6 +517,10 @@ export function dispatchCommand(cmd: CommandEnvelope): string {
       return `config-set-voice-models:${cmd.payload.sttModel ?? "-"}:${cmd.payload.ttsModel ?? "-"}`;
     case "config.get_voice_models":
       return "config-get-voice-models";
+    case "config.set_imagegen":
+      return `config-set-imagegen:${cmd.payload.defaultChannel ?? "-"}:${cmd.payload.googleModel ?? "-"}`;
+    case "config.get_imagegen":
+      return "config-get-imagegen";
     // ── v0.2 auth 族 ──
     case "auth.list":
       return "auth-list";

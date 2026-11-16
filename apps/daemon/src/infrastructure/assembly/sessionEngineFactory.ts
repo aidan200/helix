@@ -58,6 +58,7 @@ import type { TaskCreateToolDeps } from "../../adapters/driven/tools/task-create
 import type { TaskReportToolDeps } from "../../adapters/driven/tools/task-report/TaskReportTool";
 import type { MemorySearchToolDeps } from "../../adapters/driven/tools/memory-search/MemorySearchTool";
 import type { GrepToolDeps } from "../../adapters/driven/tools/grep/GrepTool";
+import type { ImageGenToolDeps } from "../../adapters/driven/tools/imagegen/ImageGenTool";
 import type { CodegraphToolDeps } from "../../adapters/driven/tools/codegraph/CodegraphTool";
 import type { EditToolDeps } from "../../adapters/driven/tools/edit/EditTool";
 import type { AuthStore } from "../auth-store";
@@ -192,6 +193,10 @@ export interface MainEngineFactoryCtx {
   readonly taskCreate?: TaskCreateToolDeps;
   readonly taskReport?: TaskReportToolDeps;
   readonly grep?: GrepToolDeps;
+  /** 生图渠道注入面（多渠道生图批 v1）：提供则注册 generate_image + 声明面
+   *  剔除旗标（effectiveMainToolNames imageGen）——组合根构造 ImageGenService
+   *  注入（渠道注册序即缺省优先级序）；缺省不注册（测试形态）。 */
+  readonly imageGen?: ImageGenToolDeps;
   readonly mcpRegistry?: McpRegistry;
   readonly mainSessionLlmOverride?: MainSessionLlmOverride;
 }
@@ -269,6 +274,7 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
       },
       orchestration: sessionOrchestration,
       grep: ctx.grep,
+      ...(ctx.imageGen !== undefined ? { imageGen: ctx.imageGen } : {}),
       // U4：coord 三工具（占用协调声明/查询面；身份绑定装配面注入）
       ...(coordDeps !== undefined ? { coord: coordDeps } : {}),
       // U0b：bash 写感知（main 实例归属闭包——裸事实补 instanceId/sessionId

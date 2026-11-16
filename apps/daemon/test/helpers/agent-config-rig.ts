@@ -181,6 +181,7 @@ export const MAIN_TOOLS = [
   "agent_park", // ⑤ 链 C：挂起（P1 仅 main）
   "agent_resume", // ⑤ 链 C：恢复（P1 仅 main）
   "browser",
+  "generate_image", // 多渠道生图批 v1（无条件注册·仅 main 声明）
   "kg", // T3.3：kg 双工具
   "kg-update",
   "codegraph", // W1-B（R5/R7）：codegraph 只读工具

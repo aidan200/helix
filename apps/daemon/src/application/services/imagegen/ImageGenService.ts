@@ -8,23 +8,29 @@ import type {
 /**
  * ImageGenService —— 生图渠道注册表与路由（多渠道生图批 v1）。
  *
- * 纯逻辑零 IO（渠道实现才碰网络）：注册序 = 缺省路由优先级序。
- * 路由语义：
- * - channel 显式指定 → 定向路由；未知 id 报错列已知渠道；已知但不可用
- *   报错含原因（教配置，不静默降级换渠道——用户/模型点名要的渠道）。
- * - channel 缺省 → 第一个可用渠道；全不可用报错附各渠道原因清单
- *   （一段可行动的配置指引文案）。
+ * 纯逻辑零 IO（渠道实现才碰网络）：注册序 = 兜底优先级序。
+ * 路由语义（三层：工具参数 > 配置面 defaultChannel > 注册序兜底）：
+ * - channel 显式指定（工具参数）→ 定向路由；未知 id 报错列已知渠道；
+ *   已知但不可用报错含原因（教配置，不静默降级——点名的渠道）。
+ * - channel 缺省但配置面 defaultChannel 非空 → 定向；不可用报错含原因
+ *  （用户设的默认渠道不静默跳——设置面看得见才能改）。
+ * - 全缺省 → 注册序首个可用渠道；全不可用报错附各渠道原因清单。
  *
  * 为什么存在：generate_image 工具不该知道渠道清单与优先级；渠道增减
  * 只动组合根装配，路由语义单点可测。
  */
 
-export function createImageGenService(channels: readonly ImageGenChannel[]): ImageGenPort {
+export function createImageGenService(
+  channels: readonly ImageGenChannel[],
+  options?: { readonly defaultChannelOf?: () => string },
+): ImageGenPort {
   return {
     channels,
     availableChannelIds: () => channels.filter((c) => c.available().ok).map((c) => c.id),
     async generate(request: ImageGenRequest & { channel?: string }): Promise<ImageGenResult> {
-      const target = resolveChannel(channels, request.channel);
+      const explicit = request.channel?.trim() ?? "";
+      const configured = explicit === "" ? (options?.defaultChannelOf?.() ?? "").trim() : "";
+      const target = resolveChannel(channels, explicit !== "" ? explicit : configured !== "" ? configured : undefined);
       return target.generate(request);
     },
   };

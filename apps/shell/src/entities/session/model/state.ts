@@ -366,6 +366,8 @@ export interface ModelConfigState {
   kg: KgConfigState | null;
   /** ASR/TTS 模型配置（null = 未请求；config.get/set_voice_models 帧驱动，模型配置接入 P0） */
   voiceModels: VoiceModelConfigState | null;
+  /** 生图渠道配置（null = 未请求；config.get/set_imagegen 帧驱动，多渠道生图批 v1） */
+  imageGen: ImageGenConfigState | null;
   /** 网络代理现态（null = 未请求；config.get/set_proxy 帧驱动，网络代理批） */
   proxy: ProxyConfigState | null;
   /** config.set_proxy 在途（结果帧/错误/断连三面清位；不开乐观态——回执驱动） */
@@ -422,6 +424,14 @@ export interface KgConfigState {
  *  get/set 回执同形：enabled + url，loopback 目标与未启用态不经代理）。 */
 export type ProxyConfigState = ProxyConfigStatePayload;
 
+/** 生图渠道配置（与协议 ImageGenConfigStatePayload 同构；defaultChannel 空串 =
+ *  自动（注册序取首个可用）；模型字段空串 = 渠道内置默认；多渠道生图批 v1）。 */
+export interface ImageGenConfigState {
+  defaultChannel: string;
+  openaiModel: string;
+  googleModel: string;
+}
+
 /** ASR/TTS 模型配置（与协议 VoiceModelConfigStatePayload 同构；5 槽位全量
  *  生效态含默认值填充；模型配置接入 P0）。 */
 export interface VoiceModelConfigState {
@@ -457,6 +467,7 @@ export function createInitialModelConfigState(): ModelConfigState {
     summary: null,
     kg: null,
     voiceModels: null,
+    imageGen: null,
     proxy: null,
     proxyInflight: false,
     proxySaved: false,

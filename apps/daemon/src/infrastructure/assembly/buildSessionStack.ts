@@ -71,6 +71,11 @@ import { AuthStore } from "../auth-store";
 import type { DefaultModelStore } from "../../adapters/driven/sqlite-session/DefaultModelStore";
 import type { DefaultThinkingStore } from "../../adapters/driven/sqlite-session/DefaultThinkingStore";
 import type { ImageConfigPort } from "../../application/ports/outbound/ImageConfigPort";
+import type { ImageGenConfigPort } from "../../application/ports/outbound/ImageGenConfigPort";
+import type { ImageGenPort } from "../../application/ports/outbound/ImageGenPort";
+import { createImageGenService } from "../../application/services/imagegen/ImageGenService";
+import { createOpenAiImageChannel } from "../../adapters/driven/imagegen/OpenAiImageChannel";
+import { createGoogleImageChannel } from "../../adapters/driven/imagegen/GoogleImageChannel";
 import type { CompactionConfigPort } from "../../application/ports/outbound/CompactionConfigPort";
 import type { ResourceStateStore } from "../../adapters/driven/sqlite-session/ResourceStateStore";
 import { builtinSkillsDir } from "../paths";
@@ -160,6 +165,8 @@ export interface BuildSessionStackDeps {
   readonly compactionConfig?: CompactionConfigPort;
   /** 图片压缩配置（可选——缺省 = 管线启用默认开；图片治理批）。 */
   readonly imageConfig?: ImageConfigPort;
+  /** 生图渠道配置（多渠道生图批 v1；缺席 → generate_image 不装配）。 */
+  readonly imageGenConfig?: ImageGenConfigPort;
   /** SubAgent 调度预算（可选——测试缺省回落 DEFAULT_SCHEDULING；生产恒注入，运行期可调）。 */
   readonly schedulingConfig?: SchedulingConfigPort;
   /** 沙箱开关（可选——缺省关；会话创建时读 KV，新会话生效）。 */
@@ -1057,6 +1064,29 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
   // 会话绑定引擎工厂（M5 切片，assembly/sessionEngineFactory——语义注释随
   // 切片迁移）：测试 override / 生产真引擎两形态不变；mainAssembly 经 getter
   // 读现值（refreshAssembly 重算 let 缓存——与原闭包直读变量同语义）。
+  // 多渠道生图批 v1：渠道注册表 + 路由服务（组合根单点构造——渠道无状态，
+  // key/模型/defaultChannel 全 getter 读现值即热；注册序 = 兜底优先级序
+  // openai → google；authStore 双 getter 判 oauth 分流）。imageGenConfig
+  // 缺席（测试形态）→ undefined → generate_image 不注册不声明。
+  const imageGenPort =
+    deps.imageGenConfig === undefined
+      ? undefined
+      : createImageGenService(
+          [
+            createOpenAiImageChannel({
+              getApiKey: () => authStore.apiKeyOf("openai"),
+              getCredentialType: () => authStore.credentialTypeOf("openai"),
+              getModel: () => deps.imageGenConfig?.current().openaiModel ?? "",
+            }),
+            createGoogleImageChannel({
+              getApiKey: () => authStore.apiKeyOf("google"),
+              getCredentialType: () => authStore.credentialTypeOf("google"),
+              getModel: () => deps.imageGenConfig?.current().googleModel ?? "",
+            }),
+          ],
+          { defaultChannelOf: () => deps.imageGenConfig?.current().defaultChannel ?? "" },
+        );
+
   const engineFor = buildMainEngineFactory({
     engineMode,
     scheduler,
@@ -1098,6 +1128,15 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     ...(deps.codegraphTool !== undefined ? { codegraphTool: deps.codegraphTool } : {}),
     ...(deps.taskCreate !== undefined ? { taskCreate: deps.taskCreate } : {}),
     ...(deps.taskReport !== undefined ? { taskReport: deps.taskReport } : {}),
+    // 多渠道生图批 v1：generate_image 工具注入面（undefined → 不注册）
+    ...(imageGenPort !== undefined
+      ? {
+          imageGen: {
+            generate: (request: Parameters<ImageGenPort["generate"]>[0]) => imageGenPort.generate(request),
+            availableChannelIds: () => imageGenPort.availableChannelIds(),
+          },
+        }
+      : {}),
     ...(deps.grep !== undefined ? { grep: deps.grep } : {}),
     ...(deps.mcpRegistry !== undefined ? { mcpRegistry: deps.mcpRegistry } : {}),
     ...(deps.mainSessionLlmOverride !== undefined ? { mainSessionLlmOverride: deps.mainSessionLlmOverride } : {}),

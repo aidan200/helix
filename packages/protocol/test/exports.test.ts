@@ -259,6 +259,7 @@ describe("TP-CL2-② 导出面（index.ts 汇总）", () => {
       "EVENT_CHANNELS",
       "EVENT_TYPES",
       "IMAGEGEN_CHANNEL_IDS", // 多渠道生图批 v1：生图渠道 id 枚举（shell 下拉与 daemon 校验同源单源）
+      "IMAGEGEN_CONFIG_FIELDS", // 多渠道生图批 v1：生图配置三字段名单（协议载荷/KV JSON/store 合并同一份）
       "MODES", // P1 会话模式批 T2（模式注册表常量；§18 微批）
       "PROTOCOL_VERSION",
       "STEWARD_ASK_ERROR_KINDS", // 事故热修批⑦：steward ask 错误分类封闭词汇表（aborted 与模型失败分记）

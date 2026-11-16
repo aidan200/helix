@@ -288,6 +288,20 @@ export const chat = {
       typeSubagent: "SubAgent",
     },
     settings: {
+      imageGen: {
+        title: "Image Generation Channels",
+        note: "Channels & models for the generate_image tool: empty default channel = auto (first available by priority); empty model = built-in default (openai: gpt-image-1.5; google: gemini-nano-banana-2.1). Applies instantly, no restart. A channel requires its provider API key (Models section).",
+        defaultChannel: "Default channel",
+        auto: "Auto (first available)",
+        channelOpenai: "OpenAI (gpt-image family)",
+        channelGoogle: "Google (Nano Banana family)",
+        openaiModel: "OpenAI model",
+        googleModel: "Google model",
+        save: "Save",
+        saveFail: "Save not sent: daemon connection unavailable",
+        reset: "Reset to defaults",
+        resetFail: "Reset not sent: daemon connection unavailable",
+      },
       title: "Models and providers",
       nav: {
         label: "Settings",
@@ -296,6 +310,7 @@ export const chat = {
         mcp: "MCP Servers",
         skills: "Skills",
         voice: "Voice Input",
+        imagegen: "Image Gen",
       },
       voice: {
         title: "Voice Input",

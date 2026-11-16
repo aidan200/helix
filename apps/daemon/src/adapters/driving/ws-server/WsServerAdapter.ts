@@ -186,7 +186,7 @@ import {
   handleModelSetDefault,
   handleModelSetThinkingDefault,
 } from "./handlers/model";
-import { handleConfigGetImage, handleConfigSetImage, handleConfigGetCompaction, handleConfigSetCompaction, handleConfigGetScheduling, handleConfigSetScheduling, handleConfigGetPort, handleConfigSetPort, handleConfigGetSandbox, handleConfigSetSandbox, handleConfigGetProxy, handleConfigSetProxy, handleConfigGetKg, handleConfigSetKg, handleConfigGetSummary, handleConfigSetSummary, handleConfigGetVoiceModels, handleConfigSetVoiceModels } from "./handlers/config";
+import { handleConfigGetImageGen, handleConfigSetImageGen, handleConfigGetImage, handleConfigSetImage, handleConfigGetCompaction, handleConfigSetCompaction, handleConfigGetScheduling, handleConfigSetScheduling, handleConfigGetPort, handleConfigSetPort, handleConfigGetSandbox, handleConfigSetSandbox, handleConfigGetProxy, handleConfigSetProxy, handleConfigGetKg, handleConfigSetKg, handleConfigGetSummary, handleConfigSetSummary, handleConfigGetVoiceModels, handleConfigSetVoiceModels } from "./handlers/config";
 import { handleThinkingSet } from "./handlers/thinking";
 import { handleAskAnswer } from "./handlers/ask";
 import { handleWorkspaceGet, handleWorkspaceOpen } from "./handlers/workspace";
@@ -1036,6 +1036,10 @@ export class WsServerAdapter {
         return handleConfigGetImage(this.contexts.commandContext(ws, type, payload, envelope));
       case "config.set_image":
         return handleConfigSetImage(this.contexts.commandContext(ws, type, payload, envelope));
+      case "config.get_imagegen":
+        return handleConfigGetImageGen(this.contexts.commandContext(ws, type, payload, envelope));
+      case "config.set_imagegen":
+        return handleConfigSetImageGen(this.contexts.commandContext(ws, type, payload, envelope));
       case "config.get_compaction":
         return handleConfigGetCompaction(this.contexts.commandContext(ws, type, payload, envelope));
       case "config.set_compaction":

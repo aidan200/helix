@@ -32,6 +32,7 @@ export { configGetCompactionCommand, configSetCompactionCommand,
   configSetKgCommand, configSetSummaryCommand,
   configGetProxyCommand, configSetProxyCommand,
   configGetVoiceModelsCommand, configSetVoiceModelsCommand,
+  configGetImageGenCommand, configSetImageGenCommand,
   configGetImageCommand, configSetImageCommand } from "./commands/config";
 export { authListCommand, authSetKeyCommand, authDeleteKeyCommand,
   authVerifyCommand, authLoginCommand, authRespondCommand, authCancelCommand,

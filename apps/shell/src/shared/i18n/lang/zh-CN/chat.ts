@@ -294,6 +294,20 @@ export const chat = {
     },
     settings: {
       title: "模型与厂商",
+      imageGen: {
+        title: "生图渠道",
+        note: "generate_image 工具的渠道与模型：默认渠道留空 = 自动（按渠道优先级取首个已配置的）；各渠道模型留空 = 用内置默认（openai：gpt-image-1.5；google：gemini-nano-banana-2.1）。保存即热，无需重启。渠道可用前提 = 对应 provider 已录入 API key（模型设置分区）。",
+        defaultChannel: "默认渠道",
+        auto: "自动（首个可用）",
+        channelOpenai: "OpenAI（gpt-image 系列）",
+        channelGoogle: "Google（Nano Banana 系列）",
+        openaiModel: "OpenAI 模型",
+        googleModel: "Google 模型",
+        save: "保存",
+        saveFail: "保存未发出：与 daemon 的连接不可用",
+        reset: "恢复默认",
+        resetFail: "恢复默认未发出：与 daemon 的连接不可用",
+      },
       nav: {
         label: "设置",
         models: "模型设置",
@@ -301,6 +315,7 @@ export const chat = {
         mcp: "MCP 服务",
         skills: "技能管理",
         voice: "语音输入",
+        imagegen: "生图",
       },
       voice: {
         title: "语音输入",
