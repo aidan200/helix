@@ -25,8 +25,10 @@ import { downscaleForContext } from "../../../../application/services/imageDowns
  * 同款）；工具读文件 + 魔数探测（jpg/png/gif/webp/bmp），单张 ≤2MB、
  * 至多 4 张（MAX_IMAGES_PER_MESSAGE 同值护栏——成本与上下文体积）。
  *
- * 产物体积守卫：>2MB（MAX_IMAGE_BYTES）且压缩总闸开 → downscaleForContext
- * 降采样替换 + note 注记（read/browser 下行图同口径）；压不动直通原样。
+ * 产物体积守卫（生图产物豁免批）：>2MB（MAX_IMAGE_BYTES）且压缩总闸开 →
+ * 原图先落盘（persistOriginal 注入——缺席回退纯压缩）+ downscaleForContext
+ * 降采样替换对话内副本 + note 双注记（落盘路径 + 降采样事实）；压不动直通
+ * 原样。原图质量不再因体积守卫受损（对话内是预览，终态在磁盘）。
  */
 
 /** 工具注入面（薄壳：port 路由 + 压缩总闸；CoreToolExecutor 条件注册）。 */
@@ -37,6 +39,12 @@ export interface ImageGenToolDeps {
   readonly availableChannelIds?: () => readonly string[];
   /** 图片压缩总闸（image_config.downscaleEnabled，运行期即热；缺省 = 启用）。 */
   readonly isDownscaleEnabled?: () => boolean;
+  /**
+   * 产物原图落盘（生图产物豁免批）：>2MB 且触发压缩时原图写文件，返回
+   * 落盘路径（text 注记给模型/用户——需要原图可直取，对话内展示压缩预览
+   * 不再是有损终态）。失败/缺席 → 回退纯降采样注记（行为不炸）。
+   */
+  readonly persistOriginal?: (image: { data: string; mimeType: string }) => Promise<string>;
 }
 
 const ASPECT_RATIOS = ["1:1", "4:3", "3:4", "16:9", "9:16"] as const;
@@ -134,7 +142,8 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
         ...(model !== undefined && model.trim() !== "" ? { model: model.trim() } : {}),
         ...(channel !== undefined && channel.trim() !== "" ? { channel: channel.trim() } : {}),
       });
-      // 体积守卫：超限降采样（note 汇入 text——教模型真相，需要原图可换渠道参数重试）
+      // 体积守卫：超限降采样（生图产物豁免批：先原图落盘再换压缩副本——
+      // 对话内是预览不是终态，text 注记落盘路径供直取原图）
       const notes: string[] = [];
       const downscaled = await Promise.all(
         result.images.map(async (image) => {
@@ -143,7 +152,15 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
           if (deps.isDownscaleEnabled?.() ?? true) {
             const outcome = await downscaleForContext(new Uint8Array(bytes), image.mimeType);
             if (outcome !== null) {
-              notes.push(`产物超 ${ (MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0) }MB 已降采样（${outcome.note}）`);
+              const saved =
+                deps.persistOriginal === undefined
+                  ? null
+                  : await deps.persistOriginal(image).catch(() => null);
+              notes.push(
+                saved !== null
+                  ? `产物超 ${(MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0)}MB：原图已存 ${saved}，对话内为压缩预览（${outcome.note}）`
+                  : `产物超 ${(MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0)}MB 已降采样（${outcome.note}）`,
+              );
               return { data: Buffer.from(outcome.bytes).toString("base64"), mimeType: outcome.mimeType };
             }
           }

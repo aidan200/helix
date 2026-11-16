@@ -22,6 +22,8 @@ import type {
 } from "../../../application/ports/outbound/ToolExecutorPort";
 import type { AgentOrchestrationPort } from "../../../application/ports/inbound/AgentOrchestrationPort";
 import type { BrowserPort } from "../../../application/ports/outbound/BrowserPort";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { createGrepTool, type GrepToolDeps } from "./grep/GrepTool";
 import {
   createPermissionRequestGatedTool,
@@ -404,15 +406,23 @@ export class CoreToolExecutor implements ToolExecutorPort {
       );
     }
     // 多渠道生图批 v1：generate_image 无条件注册（codemode 模式——可见性
-    // 归 profile 声明面；deps 缺席 = stub 版响亮报错，渠道可用性运行时判定）
+    // 归 profile 声明面；deps 缺席 = stub 版响亮报错，渠道可用性运行时判定）。
+    // 生图产物豁免批：总闸 + 原图落盘统一在此合并注入（此前 imageGen 注入时
+    // 总闸漏透传——生图压缩恒开，设置页开关从未生效，顺手修复）；落盘 =
+    // <cwd>/.helix/generated-images/（cwd = 工具沙箱 cwd = workspace 绑定根）。
     tools.push(
-      createImageGenTool(
-        options.imageGen ?? {
-          generate: () => {
+      createImageGenTool({
+        ...options.imageGen,
+        generate:
+          options.imageGen?.generate ??
+          (() => {
             throw new Error("生图渠道未装配（executor 未注入 imageGen deps——测试/子进程形态）");
-          },
-        },
-      ),
+          }),
+        ...(options.imageDownscaleEnabled !== undefined
+          ? { isDownscaleEnabled: options.imageDownscaleEnabled }
+          : {}),
+        persistOriginal: persistGeneratedOriginal(options.cwd),
+      }),
     );
     if (options.kg !== undefined) {
       // kg 双工具（T3.3）：kg 只读面恒注册；kg-update 即时落账面仅在 write
@@ -644,4 +654,32 @@ function textOfResult(result: AgentToolResult<any>): string {
   return result.content
     .map((block) => (block as TextContent).type === "text" ? (block as TextContent).text : `(${(block as TextContent).type})`)
     .join("\n");
+}
+
+/**
+ * 生图产物原图落盘闭包（生图产物豁免批）：>2MB 产物触发压缩时原图写
+ * <cwd>/.helix/generated-images/helix-gen-<stamp>-<rand>.<ext>（cwd = 工具
+ * 沙箱 cwd = workspace 绑定根——隐藏目录不污染可见文件树；持久保留不随
+ * tmp 清理纪律回收——用户作品，正式归档由模型按用户指定路径 cp）。
+ */
+function persistGeneratedOriginal(
+  cwd: string,
+): (image: { data: string; mimeType: string }) => Promise<string> {
+  return async (image) => {
+    const dir = path.join(cwd, ".helix", "generated-images");
+    await mkdir(dir, { recursive: true });
+    const ext =
+      image.mimeType === "image/png"
+        ? "png"
+        : image.mimeType === "image/webp"
+          ? "webp"
+          : image.mimeType === "image/gif"
+            ? "gif"
+            : "jpg";
+    const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
+    const rand = Math.random().toString(36).slice(2, 8);
+    const file = path.join(dir, `helix-gen-${stamp}-${rand}.${ext}`);
+    await writeFile(file, Buffer.from(image.data, "base64"));
+    return file;
+  };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { createImageGenTool } from "../../src/adapters/driven/tools/imagegen/ImageGenTool";
 import type { ImageGenRequest, ImageGenResult } from "../../src/application/ports/outbound/ImageGenPort";
 import type { ExecutionToolContext } from "../../src/adapters/driven/tools/vendor/pi-harness";
@@ -109,4 +109,97 @@ describe("generate_image 工具", () => {
       tool.execute("tc", { prompt: "p" } as never, () => {}, CTX as never, {} as never, {} as never),
     ).rejects.toThrow("生图渠道未装配");
   });
+});
+
+// ── 生图产物豁免批：>2MB 原图落盘 + 对话内压缩副本 ──────────────
+// fixture 同 image-downscale.test.ts 策略：sharp 现场生成（2000×2000 噪声
+// PNG——不可压内容保证 >2MB；downscale 后 1536 JPEG q85 < 2MB）。
+
+let noisePngBig: Uint8Array; // >2MB（触发守卫）
+beforeAll(async () => {
+  const sharp = (await import("sharp")).default;
+  const { randomBytes } = await import("node:crypto");
+  const w = 2000;
+  const h = 2000;
+  // 真随机像素（不可压——PNG 无损编码后仍 >2MB，稳定触发体积守卫）
+  const raw = randomBytes(w * h * 3);
+  noisePngBig = new Uint8Array(
+    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer(),
+  );
+});
+
+/** 产物 override：返回 >2MB 噪声 PNG。 */
+const bigResult = async (): Promise<ImageGenResult> => ({
+  provider: "openai",
+  model: "gpt-image-2",
+  images: [{ data: Buffer.from(noisePngBig).toString("base64"), mimeType: "image/png" }],
+});
+
+test("⑥ 体积守卫 + 落盘成功：原图写文件、对话内 image 块是压缩副本、text 含路径", async () => {
+  const persisted: { data: string; mimeType: string }[] = [];
+  const result = await runTool({
+    generate: bigResult,
+    persistOriginal: async (image) => {
+      persisted.push(image);
+      return "/ws/.helix/generated-images/helix-gen-20261116-153000-abc123.png";
+    },
+  }, { prompt: "大图" });
+  expect(persisted).toHaveLength(1); // 原图（PNG mime）被落盘
+  expect(persisted[0]!.mimeType).toBe("image/png");
+  const text = (result.content[0] as { text: string }).text;
+  expect(text).toContain("原图已存 /ws/.helix/generated-images/helix-gen-20261116-153000-abc123.png");
+  expect(text).toContain("对话内为压缩预览");
+  const imgBlock = result.content[1] as { type: string; mimeType: string };
+  expect(imgBlock.type).toBe("image");
+  expect(imgBlock.mimeType).not.toBe("image/png"); // 副本已转码（jpeg）
+  const bytes = Buffer.from((result.content[1] as { data: string }).data, "base64");
+  expect(bytes.byteLength).toBeLessThan(2 * 1024 * 1024);
+});
+
+test("⑦ 落盘缺席/失败 → 回退纯降采样注记（行为不炸，现状兼容）", async () => {
+  const result = await runTool({
+    generate: bigResult,
+    persistOriginal: async () => {
+      throw new Error("disk full");
+    },
+  }, { prompt: "大图" });
+  const text = (result.content[0] as { text: string }).text;
+  expect(text).toContain("已降采样");
+  expect(text).not.toContain("原图已存");
+});
+
+test("⑧ ≤2MB 产物：不落盘不压缩（原样 image 块，persistOriginal 零调用）", async () => {
+  let called = 0;
+  const result = await runTool({
+    generate: async () => ({
+      provider: "openai",
+      model: "gpt-image-2",
+      images: [{ data: Buffer.from(PNG_BYTES).toString("base64"), mimeType: "image/png" }],
+    }),
+    persistOriginal: async () => {
+      called += 1;
+      return "/ws/x.png";
+    },
+  }, { prompt: "小图" });
+  expect(called).toBe(0);
+  const imgBlock = result.content[1] as { mimeType: string };
+  expect(imgBlock.mimeType).toBe("image/png");
+  const text = (result.content[0] as { text: string }).text;
+  expect(text).not.toContain("降采样");
+});
+
+test("⑨ 总闸关 → 原图直通（不压缩不落盘——用户显式关闭治理）", async () => {
+  let called = 0;
+  const result = await runTool({
+    generate: bigResult,
+    isDownscaleEnabled: () => false,
+    persistOriginal: async () => {
+      called += 1;
+      return "/ws/x.png";
+    },
+  }, { prompt: "大图" });
+  expect(called).toBe(0);
+  const imgBlock = result.content[1] as { mimeType: string; data: string };
+  expect(imgBlock.mimeType).toBe("image/png");
+  expect(Buffer.from(imgBlock.data, "base64").byteLength).toBeGreaterThan(2 * 1024 * 1024);
 });
