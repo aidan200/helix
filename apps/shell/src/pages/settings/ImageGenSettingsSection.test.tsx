@@ -116,6 +116,7 @@ describe("ImageGenSettingsSection", () => {
     await flush();
     expect(verifyImageGen).toHaveBeenCalledWith("google");
     expect(await screen.findByText("连通正常（发现 3 个模型）")).toBeTruthy();
+    expect((await screen.findByTestId("imagegen-verify-badge-google")).textContent).toContain("已连接");
     // 不可枚举（订阅后端）：服务端决定注记
     mockVerify = { openai: { ok: true, enumerable: false, note: "订阅通道无模型枚举，服务端决定实际模型", at: 2 } };
     fireEvent.click(screen.getByTestId("imagegen-verify-openai")); // 触发重渲染呈现回执态
@@ -126,7 +127,19 @@ describe("ImageGenSettingsSection", () => {
     mockVerify = { openai: { ok: false, reason: "未配置凭据", enumerable: false, at: 3 } };
     fireEvent.click(screen.getByTestId("imagegen-verify-openai"));
     await flush();
+    expect((await screen.findByTestId("imagegen-verify-badge-openai")).textContent).toContain("验证失败");
     expect(await screen.findByText(/未配置凭据/)).toBeTruthy();
+  });
+
+  it("⑤b verify 在途态：cyan pulse 徽标 + 验证按钮禁用（embedding conn 徽标同族）", async () => {
+    mockImageGen = { defaultChannel: "", openaiModel: "", googleModel: "", discovered: {} };
+    renderSection();
+    await flush();
+    fireEvent.click(screen.getByTestId("imagegen-verify-google"));
+    await flush();
+    const badge = await screen.findByTestId("imagegen-verify-status-google");
+    expect(badge.textContent).toContain("验证中");
+    expect((screen.getByTestId("imagegen-verify-google") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("⑥ 建议清单 = 基线 ∪ discovered（datalist 选项去重）；模型输入自由输入不受限", async () => {

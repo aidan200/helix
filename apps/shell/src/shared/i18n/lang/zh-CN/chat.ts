@@ -308,7 +308,7 @@ export const chat = {
         reset: "恢复默认",
         resetFail: "恢复默认未发出：与 daemon 的连接不可用",
         verify: "验证渠道",
-        verifying: "验证中…",
+        connOk: "已连接",
         verifyOk: "连通正常（发现 {n} 个模型）",
         verifyNonEnum: "连通正常（订阅通道无模型枚举，服务端决定实际模型）",
         verifyBad: "不可用",

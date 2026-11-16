@@ -1,10 +1,19 @@
 /**
- * 生图渠道设置分区（多渠道生图批 v1 + 凭证派生批 v2）。
+ * 生图渠道设置分区（多渠道生图批 v1 + 凭证派生批 v2 + 风格对齐批 v3）。
  *
- * 结构（GeneralSettingsSection 同构）：pg-title + hud-card 卡（fld/hud-label/
- * hud-btn）；数据零权威（TR-AD-8）——现态 config.get/set_imagegen.result 帧驱动
- * 落 draft，保存只发改动项（部分更新协议语义；空串 = 回落自动/内置默认），
- * 回执对账落值不乐观。脏态门控（voiceModels 组同款）：用户编辑中不被回执覆写。
+ * 结构（voice-models 卡同构——设置页表单卡既定形态）：pg 包裹 + pg-title +
+ * hud-card 卡（fld/hud-label/set-inline）；数据零权威（TR-AD-8）——现态
+ * config.get/set_imagegen.result 帧驱动落 draft，保存只发改动项（部分更新
+ * 协议语义；空串 = 回落自动/内置默认），回执对账落值不乐观。脏态门控
+ * （voiceModels 组同款）：用户编辑中不被回执覆写。
+ *
+ * v3（风格对齐批）：修复 v1 自造类名导致的风格漂移——set-page→pg（.pg 卡
+ * 节奏/网格挂载）、pg-note→ag-note、fld-actions→set-inline、hud-select→
+ * sel-wrap+sel-chev 下拉（voice TTS 音色选择同构）、裸 hud-btn/hud-btn ghost
+ * →hud-btn-cyan（保存）/hud-btn-ghost（恢复默认）/hud-btn-ghost sm（验证——
+ * embedding 测试钮同款）；verify 状态从纯文本升级 conn 徽标四态（embedding
+ * EmbConnBadge 同族：verifying=cyan+pulse / ok=ok / fail=error+title 详因），
+ * 详细文案走徽标旁 ag-note。
  *
  * v2（凭证派生批）：每渠道 verify 按钮（config.verify_imagegen 免费探活 +
  * 模型清单拉取——结果帧驱动 imageGenVerify）；模型输入 = datalist（建议清单
@@ -13,6 +22,7 @@
  * 决定实际模型」真相注记。
  */
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { IMAGEGEN_BASELINE_MODELS, IMAGEGEN_CHANNEL_IDS } from "@helix/protocol";
 import { useSession } from "@/entities/session/SessionContext";
 import { useI18n } from "@/shared/i18n";
@@ -112,15 +122,59 @@ const ImageGenSettingsSection = function ImageGenSettingsSection() {
     return [...new Set([...baseline, ...discovered])];
   };
 
+  /** verify 状态行（embedding EmbConnBadge 同族四态：verifying/ok/fail；
+   *  徽标 = 短状态词 + 圆点，详细文案（发现数/服务端注记/失败原因）走旁侧 ag-note）。 */
+  const statusRow = (channel: string) => {
+    if (verifying[channel] === true) {
+      return (
+        <span className="conn hud-badge hud-badge-cyan">
+          <span className="hud-dot hud-dot-cyan hud-dot-pulse" aria-hidden="true" />
+          {t("chat.modelsConfig.connVerifying")}
+        </span>
+      );
+    }
+    const state = verify[channel];
+    if (state === undefined) return null;
+    if (state.ok) {
+      return (
+        <>
+          <span className="conn hud-badge hud-badge-ok" data-testid={`imagegen-verify-badge-${channel}`}>
+            <span className="hud-dot hud-dot-ok" aria-hidden="true" />
+            {t("chat.settings.imageGen.connOk")}
+          </span>
+          <span className="ag-note">
+            {state.enumerable
+              ? t("chat.settings.imageGen.verifyOk", { n: String(state.models?.length ?? 0) })
+              : (state.note ?? t("chat.settings.imageGen.verifyNonEnum"))}
+          </span>
+        </>
+      );
+    }
+    return (
+      <>
+        <span className="conn hud-badge hud-badge-error" title={state.reason ?? ""} data-testid={`imagegen-verify-badge-${channel}`}>
+          <span className="hud-dot hud-dot-error" aria-hidden="true" />
+          {t("chat.modelsConfig.connFailPlain")}
+        </span>
+        <span className="ag-note">
+          {t("chat.settings.imageGen.verifyBad")}：{state.reason ?? ""}
+        </span>
+      </>
+    );
+  };
+
   const channelCard = (channel: string) => {
     const modelKey = channel === "openai" ? "openaiModel" : "googleModel";
-    const state = verify[channel];
+    const inputId = `imagegen-model-${modelKey}`;
     const listId = `imagegen-suggest-${channel}`;
     return (
       <div className="fld" key={channel}>
-        <span className="hud-label">{t(CHANNEL_LABEL_KEY[channel] ?? "")}</span>
-        <span className="fld-actions">
+        <label className="hud-label" htmlFor={inputId}>
+          {t(CHANNEL_LABEL_KEY[channel] ?? "")}
+        </label>
+        <div className="set-inline">
           <input
+            id={inputId}
             className="hud-input"
             data-testid={`imagegen-model-${modelKey}`}
             list={listId}
@@ -138,63 +192,64 @@ const ImageGenSettingsSection = function ImageGenSettingsSection() {
           </datalist>
           <button
             type="button"
-            className="hud-btn ghost"
+            className="hud-btn hud-btn-ghost sm"
             data-testid={`imagegen-verify-${channel}`}
             disabled={verifying[channel] === true}
             onClick={() => onVerify(channel)}
           >
-            {verifying[channel] === true ? t("chat.settings.imageGen.verifying") : t("chat.settings.imageGen.verify")}
+            {t("chat.settings.imageGen.verify")}
           </button>
-        </span>
-        {state !== undefined && (
-          <span
-            className="pg-note"
-            data-testid={`imagegen-verify-status-${channel}`}
-            style={{ display: "block" }}
-          >
-            {state.ok
-              ? state.enumerable
-                ? t("chat.settings.imageGen.verifyOk", { n: String(state.models?.length ?? 0) })
-                : (state.note ?? t("chat.settings.imageGen.verifyNonEnum"))
-              : `${t("chat.settings.imageGen.verifyBad")}：${state.reason ?? ""}`}
-          </span>
+        </div>
+        {statusRow(channel) !== null && (
+          <div className="set-inline" data-testid={`imagegen-verify-status-${channel}`}>
+            {statusRow(channel)}
+          </div>
         )}
       </div>
     );
   };
 
   return (
-    <div className="set-page" data-imagegen-section>
+    <div className="pg" data-imagegen-section>
       <h2 className="pg-title">{t("chat.settings.imageGen.title")}</h2>
       <div className="hud-card">
-        <p className="pg-note">{t("chat.settings.imageGen.note")}</p>
+        <p className="ag-note">{t("chat.settings.imageGen.note")}</p>
         <div className="fld">
-          <span className="hud-label">{t("chat.settings.imageGen.defaultChannel")}</span>
-          <select
-            className="hud-select"
-            data-testid="imagegen-channel"
-            value={draft.defaultChannel}
-            onChange={(e) => {
-              dirtyRef.current = true;
-              setDraft((d) => ({ ...d, defaultChannel: e.target.value }));
-            }}
-          >
-            <option value="">{t("chat.settings.imageGen.auto")}</option>
-            <option value="openai">{t("chat.settings.imageGen.channelOpenai")}</option>
-            <option value="google">{t("chat.settings.imageGen.channelGoogle")}</option>
-          </select>
+          <label className="hud-label" htmlFor="imagegen-channel">
+            {t("chat.settings.imageGen.defaultChannel")}
+          </label>
+          <div className="set-inline">
+            <div className="sel-wrap">
+              <select
+                id="imagegen-channel"
+                className="hud-input"
+                data-testid="imagegen-channel"
+                value={draft.defaultChannel}
+                onChange={(e) => {
+                  dirtyRef.current = true;
+                  setDraft((d) => ({ ...d, defaultChannel: e.target.value }));
+                }}
+              >
+                <option value="">{t("chat.settings.imageGen.auto")}</option>
+                <option value="openai">{t("chat.settings.imageGen.channelOpenai")}</option>
+                <option value="google">{t("chat.settings.imageGen.channelGoogle")}</option>
+              </select>
+              <span className="sel-chev">
+                <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            </div>
+          </div>
         </div>
         {IMAGEGEN_CHANNEL_IDS.map((channel) => channelCard(channel))}
         <div className="fld">
-          <span className="hud-label" />
-          <span className="fld-actions">
-            <button type="button" className="hud-btn" data-testid="imagegen-save" onClick={onSave}>
+          <div className="set-inline">
+            <button type="button" className="hud-btn hud-btn-cyan" data-testid="imagegen-save" onClick={onSave}>
               {t("chat.settings.imageGen.save")}
             </button>
-            <button type="button" className="hud-btn ghost" data-testid="imagegen-reset" onClick={onReset}>
+            <button type="button" className="hud-btn hud-btn-ghost" data-testid="imagegen-reset" onClick={onReset}>
               {t("chat.settings.imageGen.reset")}
             </button>
-          </span>
+          </div>
         </div>
       </div>
     </div>

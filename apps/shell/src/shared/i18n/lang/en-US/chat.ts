@@ -302,7 +302,7 @@ export const chat = {
         reset: "Reset to defaults",
         resetFail: "Reset not sent: daemon connection unavailable",
         verify: "Verify",
-        verifying: "Verifying…",
+        connOk: "Connected",
         verifyOk: "Connected ({n} models discovered)",
         verifyNonEnum: "Connected (subscription channel has no model enumeration — server decides actual model)",
         verifyBad: "Unavailable",

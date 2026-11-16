@@ -304,6 +304,8 @@
    UX 重排批：语音/管家分区收敛用） */
 .set-inline { display: flex; align-items: center; gap: 8px; }
 .set-inline > .sel-wrap { flex: 1; min-width: 0; }
+/* 行内输入+按钮排（生图模型行：hud-input 填满剩余宽，按钮靠右；与 sel-wrap 同构） */
+.set-inline > .hud-input { flex: 1; min-width: 0; }
 .set-inline > input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent); }
 
 /* 设置页版心内的横向按钮组排（models tab 排等）：与下方内容拉开节奏——
