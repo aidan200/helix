@@ -400,7 +400,9 @@
 .mcp-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .mcp-row:last-child { border-bottom: none; }
 .mcp-row-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mcp-row-side { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* 行尾命令 + 钮组：命令 flex:1 占满左（长命令换行），编辑/删除成组右侧对齐（UI 治理批随批修） */
+.mcp-row-side { display: flex; align-items: center; gap: 10px; }
+.mcp-row-side .mcp-cmd { flex: 1 1 auto; min-width: 0; }
 .mcp-name { font-size: var(--text-body); font-weight: 600; color: var(--text); }
 .mcp-cmd { font-size: var(--text-cap); color: var(--text-dim); word-break: break-all; }
 .mcp-state {
