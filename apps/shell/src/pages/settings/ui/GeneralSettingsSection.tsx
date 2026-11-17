@@ -116,7 +116,7 @@ const GeneralSettingsSection = function GeneralSettingsSection({
   onOpenModelsEmbeddingTab: () => void;
 }) {
   const { t, lang, setLang } = useI18n();
-  const { state, topology, requestImageConfig, setImageConfig, requestCompactionConfig, setCompactionConfig, requestSchedulingConfig, setSchedulingConfig, requestPortConfig, setPortConfig, requestSandboxConfig, setSandboxConfig, requestSummaryConfig, setSummaryConfig, requestKgConfig, setKgConfig, requestModelConfig, requestAuthList, subscribeConfigFrames, sendStewardGetConfig, sendStewardSetConfig, subscribeStewardFrames, sendEmbeddingList, subscribeEmbeddingFrames } = useSession();
+  const { state, topology, requestImageConfig, setImageConfig, setImageConfigPatch, requestCompactionConfig, setCompactionConfig, requestSchedulingConfig, setSchedulingConfig, requestPortConfig, setPortConfig, requestSandboxConfig, setSandboxConfig, requestSummaryConfig, setSummaryConfig, requestKgConfig, setKgConfig, requestModelConfig, requestAuthList, subscribeConfigFrames, sendStewardGetConfig, sendStewardSetConfig, subscribeStewardFrames, sendEmbeddingList, subscribeEmbeddingFrames } = useSession();
   const compaction = topology.modelConfig.compaction;
   const scheduling = topology.modelConfig.scheduling;
   const portCfg = topology.modelConfig.port;
@@ -155,6 +155,42 @@ const GeneralSettingsSection = function GeneralSettingsSection({
   );
   const kgWarnDraft = kgField.inputs[0] ?? "";
   const kgDupDraft = kgField.inputs[1] ?? "";
+  // 图片上下文生命周期治理批：历史图保留轮数 / 冷恢复重锚张数两输入——
+  // useConfigField 同 kgField 形态（config.set_image 回执对账 + 在途收口）；
+  // 部分更新 patch（未提交字段 daemon 保持现值）；值域上限与 daemon 钳制
+  // 常量同源镜像（IMAGE_HISTORY_MAX_TURNS_LIMIT=100 / IMAGE_RESTORE_COUNT_LIMIT=20）
+  const imageLifecycleField = useConfigField(
+    imageCfg,
+    (c) => [String(c.historyImageMaxTurns), String(c.restoreImageCount)],
+    "config.set_image",
+  );
+  const imageTurnsDraft = imageLifecycleField.inputs[0] ?? "";
+  const imageRestoreDraft = imageLifecycleField.inputs[1] ?? "";
+  const [imageLifecycleInvalid, setImageLifecycleInvalid] = useState<string | null>(null);
+  /** 严校验：非空 + 整数（Number.isInteger 拦小数/NaN）+ 值域 [0, max]。 */
+  const parseLifecycleInt = (raw: string, max: number): number | null => {
+    const parsed = Number(raw);
+    if (raw.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > max) return null;
+    return parsed;
+  };
+  /** 提交（失焦/回车）：非法回落最近已提交值零命令；未变零命令（kgThreshold 同款）。 */
+  const commitImageLifecycle = (which: "turns" | "restore"): void => {
+    const index = which === "turns" ? 0 : 1;
+    const max = which === "turns" ? 100 : 20;
+    const raw = which === "turns" ? imageTurnsDraft : imageRestoreDraft;
+    const committed = imageCfg !== null ? String(which === "turns" ? imageCfg.historyImageMaxTurns : imageCfg.restoreImageCount) : "";
+    const parsed = parseLifecycleInt(raw, max);
+    if (parsed === null) {
+      setImageLifecycleInvalid(t("chat.settings.general.imageInvalidInteger", { max }));
+      imageLifecycleField.setInput(index, committed); // 非法回落零命令
+      return;
+    }
+    setImageLifecycleInvalid(null);
+    if (String(parsed) === raw && String(parsed) === committed) return; // 未变零命令
+    imageLifecycleField.submit(() =>
+      setImageConfigPatch(which === "turns" ? { historyImageMaxTurns: parsed } : { restoreImageCount: parsed }),
+    );
+  };
   /** 沙箱开关 send 失败交代（code-review H8：断线窗口不静默——结果帧驱动的开关无在途态，行内错误即全部反馈面）。 */
   const [sandboxError, setSandboxError] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -924,6 +960,58 @@ const GeneralSettingsSection = function GeneralSettingsSection({
             </span>
           )}
         </div>
+        {/* 图片上下文生命周期治理批：两数值配置（历史图保留轮数/冷恢复重锚
+            张数）——失焦/回车提交，非法回落零命令（kgThreshold 同款交互）；
+            image=null（未请求态）不渲染 */}
+        {imageCfg !== null && (
+          <>
+        <div className="fld" data-image-turns>
+          <label className="hud-label" htmlFor="image-turns-input">
+            {t("chat.settings.general.imageHistoryTurns")}
+          </label>
+          <input
+            id="image-turns-input"
+            className="hud-input num"
+            type="text"
+            inputMode="numeric"
+            value={imageTurnsDraft}
+            data-image-turns-input
+            aria-label={t("chat.settings.general.imageHistoryTurns")}
+            onChange={(e) => imageLifecycleField.setInput(0, e.target.value)}
+            onBlur={() => commitImageLifecycle("turns")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitImageLifecycle("turns");
+            }}
+          />
+          {imageLifecycleInvalid !== null && (
+            <span className="mcp-err" data-image-lifecycle-invalid role="alert">
+              {imageLifecycleInvalid}
+            </span>
+          )}
+          <span className="ag-note">{t("chat.settings.general.imageHistoryTurnsNote")}</span>
+        </div>
+        <div className="fld" data-image-restore>
+          <label className="hud-label" htmlFor="image-restore-input">
+            {t("chat.settings.general.imageRestoreCount")}
+          </label>
+          <input
+            id="image-restore-input"
+            className="hud-input num"
+            type="text"
+            inputMode="numeric"
+            value={imageRestoreDraft}
+            data-image-restore-input
+            aria-label={t("chat.settings.general.imageRestoreCount")}
+            onChange={(e) => imageLifecycleField.setInput(1, e.target.value)}
+            onBlur={() => commitImageLifecycle("restore")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitImageLifecycle("restore");
+            }}
+          />
+          <span className="ag-note">{t("chat.settings.general.imageRestoreCountNote")}</span>
+        </div>
+          </>
+        )}
       </div>
 
       {/* 沙箱开关（沙箱开关批：新会话/新任务生效；lang-switch 双按钮同构） */}

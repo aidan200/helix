@@ -74,6 +74,9 @@ let embeddingListeners: ((e: EventEnvelope) => void)[] = [];
 /** B2 双入口回调 mock（管理记忆链接 / 引导链接）。 */
 const onOpenMemory = vi.fn();
 const onOpenModelsEmbeddingTab = vi.fn();
+/** 图片上下文生命周期治理批：config.set_image patch 写面 mock（结果帧驱动）。 */
+const setImageConfigPatch = vi.fn(() => true);
+let mockImage: { downscaleEnabled: boolean; historyImageMaxTurns: number; restoreImageCount: number } | null = null;
 
 vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
   const orig = await importOriginal<typeof import("@/entities/session/SessionContext")>();
@@ -81,10 +84,11 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
     ...orig,
     useSession: () => ({
       state: { conn: "connected", agentState: "idle", instances: [], daemonFreshness: mockDaemonFreshness },
-      topology: { modelConfig: { compaction: mockCompaction, scheduling: null, port: null, sandbox: mockSandbox, summary: mockSummary, kg: mockKg, proxy: mockProxy, proxyInflight: false, proxySaved: false, catalog: mockCatalog, auth: mockAuth, authLoaded: true }, list: [] },
+      topology: { modelConfig: { compaction: mockCompaction, scheduling: null, port: null, sandbox: mockSandbox, summary: mockSummary, kg: mockKg, proxy: mockProxy, proxyInflight: false, proxySaved: false, catalog: mockCatalog, auth: mockAuth, authLoaded: true, image: mockImage }, list: [] },
       requestCompactionConfig,
       requestImageConfig,
       setImageConfig,
+      setImageConfigPatch,
       setCompactionConfig,
       requestSchedulingConfig,
       setSchedulingConfig,
@@ -152,6 +156,7 @@ afterEach(() => {
   mockSandbox = null;
   mockProxy = null;
   mockKg = null;
+  mockImage = null;
   mockDaemonFreshness = null;
   configListeners = [];
   stewardListeners = [];
@@ -1070,6 +1075,59 @@ describe("长期记忆组（设置页 memory.* 六键：开关 + 端点 + 判官
     fireEvent.click(container.querySelector<HTMLElement>('[data-memory-option="on"]')!);
     feedConnectionError("记忆配置非法（命令 steward.set_config）");
     expect(container.querySelector("[data-memory-save-error]")!.textContent).toContain("记忆配置非法");
+  });
+});
+
+describe("图片上下文生命周期组（图片生命周期治理批：历史图保留轮数 + 冷恢复重锚张数两数值）", () => {
+  const IMAGE_CFG = { downscaleEnabled: true, historyImageMaxTurns: 6, restoreImageCount: 3 };
+
+  it("两输入在场且回显现值；image=null 不渲染（未请求态）", () => {
+    mockImage = null;
+    const empty = ui().container;
+    expect(empty.querySelector("[data-image-turns]")).toBeNull(); // image=null：未请求态不渲染
+    mockImage = IMAGE_CFG;
+    const { container } = ui();
+    const turns = container.querySelector<HTMLInputElement>("[data-image-turns-input]")!;
+    const restore = container.querySelector<HTMLInputElement>("[data-image-restore-input]")!;
+    expect(turns.value).toBe("6");
+    expect(restore.value).toBe("3");
+  });
+
+  it("改轮数失焦 → setImageConfigPatch({historyImageMaxTurns}) 部分更新；改回已提交值零命令", () => {
+    mockImage = IMAGE_CFG;
+    const { container } = ui();
+    const input = container.querySelector<HTMLInputElement>("[data-image-turns-input]")!;
+    fireEvent.change(input, { target: { value: "12" } });
+    fireEvent.blur(input);
+    expect(setImageConfigPatch).toHaveBeenCalledWith({ historyImageMaxTurns: 12 });
+    setImageConfigPatch.mockClear();
+    // 改回已提交值（raw=parsed=committed="6"）零命令
+    fireEvent.change(input, { target: { value: "6" } });
+    fireEvent.blur(input);
+    expect(setImageConfigPatch).not.toHaveBeenCalled();
+  });
+
+  it("改重锚张数回车 → setImageConfigPatch({restoreImageCount})", () => {
+    mockImage = IMAGE_CFG;
+    const { container } = ui();
+    const input = container.querySelector<HTMLInputElement>("[data-image-restore-input]")!;
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(setImageConfigPatch).toHaveBeenCalledWith({ restoreImageCount: 5 });
+  });
+
+  it("非法值（小数/超限/空串/负数/非数字）→ 回落最近已提交值零命令 + 行内错误提示", () => {
+    mockImage = IMAGE_CFG;
+    const { container } = ui();
+    const input = container.querySelector<HTMLInputElement>("[data-image-turns-input]")!;
+    for (const bad of ["2.5", "101", "", "-1", "abc"]) {
+      setImageConfigPatch.mockClear();
+      fireEvent.change(input, { target: { value: bad } });
+      fireEvent.blur(input);
+      expect(setImageConfigPatch).not.toHaveBeenCalled(); // 非法零命令
+    }
+    expect(input.value).toBe("6"); // 回落最近已提交值
+    expect(container.querySelector("[data-image-lifecycle-invalid]")!.textContent).toContain("0–100");
   });
 });
 

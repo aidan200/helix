@@ -714,6 +714,11 @@ export const chat = {
         imageDownscale: "对话图片压缩",
         imageOn: "开启",
         imageOff: "关闭",
+        imageHistoryTurns: "历史图保留轮数",
+        imageHistoryTurnsNote: "生成图超过 N 轮后自动替换为路径注记（0 = 永久保留；上限 100）",
+        imageRestoreCount: "冷恢复重锚张数",
+        imageRestoreCountNote: "重启会话后最近 K 张生成图重新载入上下文（0 = 不重锚；上限 20；仅多模态模型）",
+        imageInvalidInteger: "请输入 0–{max} 的整数",
         // stale-indicator 批（§17.15）：关于 daemon（连接信息区）
         groupAbout: "关于 daemon",
         daemonStartedAt: "daemon 启动时间",

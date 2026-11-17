@@ -711,6 +711,11 @@ export const chat = {
         imageDownscale: "Compress images in chat",
         imageOn: "On",
         imageOff: "Off",
+        imageHistoryTurns: "History image turns",
+        imageHistoryTurnsNote: "Generated images beyond N turns are replaced with path annotations (0 = keep forever; max 100)",
+        imageRestoreCount: "Restore image count",
+        imageRestoreCountNote: "Reload the latest K generated images into context after restart (0 = disable; max 20; multimodal models only)",
+        imageInvalidInteger: "Enter an integer 0–{max}",
         // stale-indicator 批（§17.15）：关于 daemon（连接信息区）
         groupAbout: "About daemon",
         daemonStartedAt: "Daemon started at",
