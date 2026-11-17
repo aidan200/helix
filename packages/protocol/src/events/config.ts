@@ -38,6 +38,10 @@ export interface ConfigSetCompactionResultEvent extends EventFrame<ConfigSetComp
  * downscaleEnabled = 工具下行图片压缩总闸（read 读图 / browser 截图管线）。 */
 export interface ConfigGetImageResultPayload {
   downscaleEnabled: boolean;
+  /** 历史工具结果图片保留轮数（0 = 不衰减）。 */
+  historyImageMaxTurns: number;
+  /** 冷恢复重锚张数（0 = 不重锚）。 */
+  restoreImageCount: number;
 }
 export interface ConfigGetImageResultEvent extends EventFrame<ConfigGetImageResultPayload> {
   channel?: "model";
@@ -47,6 +51,10 @@ export interface ConfigGetImageResultEvent extends EventFrame<ConfigGetImageResu
 /** config.set_image.result：图片压缩配置写回执（点对点；平铺生效态先例） */
 export interface ConfigSetImageResultPayload {
   downscaleEnabled: boolean;
+  /** 历史工具结果图片保留轮数（写回执回显生效值）。 */
+  historyImageMaxTurns: number;
+  /** 冷恢复重锚张数（写回执回显生效值）。 */
+  restoreImageCount: number;
 }
 export interface ConfigSetImageResultEvent extends EventFrame<ConfigSetImageResultPayload> {
   channel?: "model";

@@ -161,8 +161,12 @@ export function applyModelConfigEvent(topo: TopologyState, frame: EventEnvelope)
       break;
     case "config.get_image.result":
     case "config.set_image.result":
-      // 图片压缩开关读/写回执（图片治理批；result 帧驱动同构）
-      next = { ...mc, image: { downscaleEnabled: frame.payload.downscaleEnabled === true } };
+      // 图片治理三配置读/写回执（图片上下文生命周期治理批；旧 daemon 帧缺数值字段 → 默认值 6/3 兜底）
+      next = { ...mc, image: {
+        downscaleEnabled: frame.payload.downscaleEnabled === true,
+        historyImageMaxTurns: typeof frame.payload.historyImageMaxTurns === "number" ? frame.payload.historyImageMaxTurns : 6,
+        restoreImageCount: typeof frame.payload.restoreImageCount === "number" ? frame.payload.restoreImageCount : 3,
+      } };
       break;
     case "config.get_scheduling.result":
     case "config.set_scheduling.result":

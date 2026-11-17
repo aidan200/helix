@@ -102,9 +102,14 @@ export interface ConfigGetCompactionCommand extends CommandFrame<EmptyPayload> {
   type: "config.get_compaction";
 }
 
-/** config.set_image 载荷：图片压缩开关（运行期即热——下一次工具图片下行生效）。 */
+/** config.set_image 载荷：图片治理三配置（运行期即热；单次可只提交部分字段——
+ *  daemon 读现值合并写，未提交字段保持原值）。 */
 export interface ConfigSetImagePayload {
-  downscaleEnabled: boolean;
+  downscaleEnabled?: boolean;
+  /** 历史工具结果图片保留轮数（0 = 不衰减；合法区间 0..100）。 */
+  historyImageMaxTurns?: number;
+  /** 冷恢复重锚张数（0 = 不重锚；合法区间 0..20）。 */
+  restoreImageCount?: number;
 }
 export interface ConfigSetImageCommand extends CommandFrame<ConfigSetImagePayload> {
   type: "config.set_image";

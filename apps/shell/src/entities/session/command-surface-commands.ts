@@ -48,6 +48,7 @@ import type {
   ProviderListCommand,
   ProviderSetCommand,
   ProviderSetPayload,
+  ConfigSetImagePayload,
 } from "@helix/protocol";
 import {
   agentBasePromptGetCommand,
@@ -673,9 +674,12 @@ export const COMMAND_SURFACE = {
         deps.send(configGetImageCommand());
       }
     },
-  /** 图片压缩开关写入（通用配置分区；result 帧驱动更新，无乐观更新；运行期即热）。 */
+  /** 图片压缩开关写入（通用配置分区；result 帧驱动更新，无乐观更新；运行期即热；部分更新只提交开关位）。 */
   setImageConfig: (deps) =>
-    (downscaleEnabled: boolean): boolean => deps.send(configSetImageCommand(downscaleEnabled)),
+    (downscaleEnabled: boolean): boolean => deps.send(configSetImageCommand({ downscaleEnabled })),
+  /** 图片治理数值配置写入（历史图衰减轮数 / 冷恢复重锚张数；部分更新——未提交字段 daemon 保持现值）。 */
+  setImageConfigPatch: (deps) =>
+    (patch: ConfigSetImagePayload): boolean => deps.send(configSetImageCommand(patch)),
   /** 压缩参数写入（通用配置分区；result 帧驱动更新，无乐观更新）。send 返回值透传（code-review H8：false = 未发出，submit 面消费不置在途）。 */
   setCompactionConfig: (deps) =>
     (reserveTokens: number, keepRecentTokens: number): boolean =>

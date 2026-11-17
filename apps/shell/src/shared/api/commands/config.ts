@@ -16,6 +16,7 @@ import type {
   ConfigSetCompactionCommand,
   ConfigGetImageCommand,
   ConfigSetImageCommand,
+  ConfigSetImagePayload,
   ConfigGetSchedulingCommand,
   ConfigSetSchedulingCommand,
   ConfigGetPortCommand,
@@ -48,9 +49,10 @@ export function configGetImageCommand(): ConfigGetImageCommand {
   return { v: PROTOCOL_VERSION, type: "config.get_image", payload: {} };
 }
 
-/** config.set_image：图片压缩配置写面（全局命令；运行期即热）。 */
-export function configSetImageCommand(downscaleEnabled: boolean): ConfigSetImageCommand {
-  return { v: PROTOCOL_VERSION, type: "config.set_image", payload: { downscaleEnabled } };
+/** config.set_image：图片治理配置写面（全局命令；运行期即热；部分更新——
+ *  只提交需要改的字段，daemon 合并写回其余现值）。 */
+export function configSetImageCommand(patch: ConfigSetImagePayload): ConfigSetImageCommand {
+  return { v: PROTOCOL_VERSION, type: "config.set_image", payload: patch };
 }
 
 /** config.get_scheduling：SubAgent 调度预算读面（全局命令；config 瘦身批）。 */

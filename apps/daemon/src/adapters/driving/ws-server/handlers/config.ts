@@ -30,6 +30,11 @@ import {
   IMAGEGEN_CHANNEL_IDS,
 } from "@helix/protocol";
 import type { WsCommandContext } from "./context";
+import {
+  IMAGE_HISTORY_MAX_TURNS_LIMIT,
+  IMAGE_RESTORE_COUNT_LIMIT,
+  type ImageConfigState,
+} from "../../../../application/services/imageConfig";
 import { reportInternalFailure } from "./payload-guards";
 import { isValidProxyUrl } from "@helix/protocol";
 
@@ -127,30 +132,52 @@ export function handleConfigGetImage(ctx: WsCommandContext): void {
     sessionId: SYSTEM_SESSION_ID,
     channel: "model",
     type: "config.get_image.result",
-    payload: { downscaleEnabled: ctx.imageConfig.current().downscaleEnabled },
+    // 单快照：三字段同源于一次 current()（config.get_sandbox 先例——分次读会混装不同时刻）
+    payload: { ...ctx.imageConfig.current() },
   };
   ctx.sendNow(sender, frame);
 }
 
-/** config.set_image：图片压缩配置写面（点对点回执；布尔校验，平铺生效态）。 */
+/** config.set_image：图片治理配置写面（点对点回执；部分更新合并写 + 三字段校验）。
+ *  图片上下文生命周期治理批：两数值字段可选，未提交字段读现值保持；
+ *  非法值（非整数/负数/越界）回 command.invalid_payload 而非静默回落——
+ *  设置页是显式输入，静默回落会让用户以为保存成功（与 KV 解析的存档防御分层）。 */
 export function handleConfigSetImage(ctx: WsCommandContext): void {
   if (ctx.imageConfig === undefined) {
     return ctx.commandError(ctx.type, "command.unimplemented", "config 族命令未装配（imageConfig）");
   }
   const sender = ctx.ws.data.sender ?? ctx.rawSender();
-  const downscaleEnabled = ctx.payload.downscaleEnabled;
-  if (typeof downscaleEnabled !== "boolean") {
+  const { downscaleEnabled, historyImageMaxTurns, restoreImageCount } = ctx.payload;
+  if (downscaleEnabled !== undefined && typeof downscaleEnabled !== "boolean") {
     return ctx.commandError(ctx.type, "command.invalid_payload", "payload.downscaleEnabled 应为布尔值");
   }
+  const badCount = (v: unknown, limit: number): boolean =>
+    v !== undefined && !(typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= limit);
+  if (badCount(historyImageMaxTurns, IMAGE_HISTORY_MAX_TURNS_LIMIT)) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", `payload.historyImageMaxTurns 应为 0..${IMAGE_HISTORY_MAX_TURNS_LIMIT} 的整数`);
+  }
+  if (badCount(restoreImageCount, IMAGE_RESTORE_COUNT_LIMIT)) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", `payload.restoreImageCount 应为 0..${IMAGE_RESTORE_COUNT_LIMIT} 的整数`);
+  }
+  const current = ctx.imageConfig.current();
+  const next: ImageConfigState = {
+    downscaleEnabled: typeof downscaleEnabled === "boolean" ? downscaleEnabled : current.downscaleEnabled,
+    historyImageMaxTurns: typeof historyImageMaxTurns === "number" ? historyImageMaxTurns : current.historyImageMaxTurns,
+    restoreImageCount: typeof restoreImageCount === "number" ? restoreImageCount : current.restoreImageCount,
+  };
   void ctx.imageConfig
-    .set({ downscaleEnabled })
+    .set(next)
     .then(() => {
       const frame: ConfigSetImageResultEvent = {
         v: PROTOCOL_VERSION,
         sessionId: SYSTEM_SESSION_ID,
         channel: "model",
         type: "config.set_image.result",
-        payload: { downscaleEnabled },
+        payload: {
+          downscaleEnabled: next.downscaleEnabled,
+          historyImageMaxTurns: next.historyImageMaxTurns,
+          restoreImageCount: next.restoreImageCount,
+        },
       };
       ctx.sendNow(sender, frame);
     })
