@@ -227,7 +227,13 @@ describe("AG-12 / TP-CL6-3（A 半）：ws-server 编排在 service（import 白
           //（BASE_VOCABULARY 常量 + buildAsrContext/extractSessionTokens
           // 无状态纯函数）——运行时直调零服务状态耦合，注入无收益；
           // 非 type-only 白名单（新增运行时例外须逐文件单列并说明）。
-          const pureUtilRuntimeSpec = /\/stt\/VocabularyBuilder$/.test(spec);
+          // 图片生命周期治理批：imageConfig 同款例外——纯常量 + 纯函数
+          //（parseImageConfig）零服务状态，handler 只引校验边界常量
+          //（IMAGE_HISTORY_MAX_TURNS_LIMIT/IMAGE_RESTORE_COUNT_LIMIT），
+          // 与 ImageConfigStore（service 依赖注入）同文件不服务面。
+          const pureUtilRuntimeSpec =
+            /\/stt\/VocabularyBuilder$/.test(spec) ||
+            /\/services\/imageConfig$/.test(spec);
           if (!serviceTypeOnly && !pureUtilRuntimeSpec) {
             expect(runtimeAllowed(rel, spec), `ws-server/${rel} 运行时 import 越界：${spec}`).toBe(true);
           }
@@ -248,6 +254,7 @@ describe("AG-12 / TP-CL6-3（A 半）：ws-server 编排在 service（import 白
           continue;
         // 纯函数工具面运行时例外（口径见正面 pureUtilRuntimeSpec 注释）
         if (/\/stt\/VocabularyBuilder$/.test(spec)) continue;
+        if (/\/services\/imageConfig$/.test(spec)) continue;
         expect(spec, `ws-server/${rel} 不得依赖 service/infra/driven：${spec}`).not.toMatch(/services\/|infrastructure\/|\/driven\//);
       }
     }

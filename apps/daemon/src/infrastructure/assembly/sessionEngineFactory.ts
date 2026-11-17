@@ -50,6 +50,8 @@ import { resolveEffectiveThinking } from "../../adapters/driven/llm";
 import type { ModelCatalog } from "../../adapters/driven/llm";
 import { PiAgentEngineAdapter, type PiEngineOptions } from "../../adapters/driven/pi-engine/PiAgentEngineAdapter";
 import { seedMessagesOf, type AgentMessage } from "../../adapters/driven/pi-engine/mappers/SessionMapper";
+import { restoreImageMessages } from "../../adapters/driven/pi-engine/mappers/restoreImageMessages";
+import { ImageHistoryDecayHook } from "../../adapters/driven/pi-engine/runtime/hooks/ImageHistoryDecayHook";
 import { MainSessionProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainSessionProfile";
 import type { CompactionSettings } from "../../adapters/driven/pi-engine/runtime/AgentProfile";
 import { CoreToolExecutor, type KgToolOptions } from "../../adapters/driven/tools/CoreToolExecutor";
@@ -157,6 +159,8 @@ export interface MainEngineFactoryCtx {
   readonly compactionSettings: () => CompactionSettings;
   /** 图片压缩总闸（图片治理批；缺省 = 启用）。 */
   readonly imageDownscaleEnabled?: () => boolean;
+  /** 历史图保留轮数现值读面（图片上下文生命周期治理批；缺省 0 = 不装衰减钩子，测试形态零漂移；运行期即热）。 */
+  readonly historyImageMaxTurns?: () => number;
   readonly globalThinking: () => string | undefined;
   readonly toolCwdOf: () => string;
   /** 沙箱运行时现值读面（可选槽——装配层注入则包装 bash/写面；缺省不注入）。 */
@@ -444,12 +448,20 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
       ...(ctx.askService !== undefined && ctx.sandboxOf?.() !== undefined
         ? { approvalGate: { shouldGate: (toolName: string) => toolName === "permission_request" } }
         : {}),
-      // deferred 批：Mcp 懒加载同 turn 生效钩子（state.tools 漂移检测 →
-      // turn 边界替换 context.tools——discover 物化后模型下一请求即可
-      // 调用；无 MCP 时零漂移零干扰）。链位序：extraHooks 在 compaction
-      // 之后（AgentRuntime 装配序）——压缩触发时其替换 context 已含
-      // state.tools 现值，短路无害。
-      ...(ctx.mcpRegistry !== undefined ? { extraHooks: [new McpDeferredHooks()] } : {}),
+      // 钩子链（依序）：Mcp 懒加载（deferred 批，state.tools 漂移检测 →
+      // turn 边界替换）+ 历史图轮次衰减（transformContext 纯改写本次请求
+      // 消息面，不改 agent.state）。链位序：extraHooks 在 compaction 之后
+      // （AgentRuntime 装配序）——压缩触发时其替换 context 已含 state.tools
+      // 现值，短路无害；衰减钩子 transformContext 与压缩 prepareRequest 位
+      // 互不冲突（图块估算在衰减后的消息面做，水位更准）。
+      ...(ctx.mcpRegistry !== undefined || ctx.historyImageMaxTurns !== undefined
+        ? { extraHooks: [
+            ...(ctx.mcpRegistry !== undefined ? [new McpDeferredHooks()] : []),
+            ...(ctx.historyImageMaxTurns !== undefined
+              ? [new ImageHistoryDecayHook({ historyImageMaxTurns: ctx.historyImageMaxTurns })]
+              : []),
+          ] }
+        : {}),
       // 测试接缝：mainSessionLlmOverride 恒最高（缺省生产形态）
       ...(ctx.mainSessionLlmOverride !== undefined ? { streamFnOverride: ctx.mainSessionLlmOverride.streamFn } : {}),
       // 恢复回填：mainAgent 实例窗口销毁重建后回填它自己的历史（seed
@@ -479,6 +491,8 @@ export interface SessionRuntimeFactoryCtx {
   readonly memorySearchFor?: (sessionId: string) => MemorySearchToolDeps | undefined;
   /** 图片压缩总闸（图片治理批；缺省 = 启用）。 */
   readonly imageDownscaleEnabled?: () => boolean;
+  /** 冷恢复重锚张数现值读面（图片上下文生命周期治理批；缺省 0 = 不重锚，测试形态零漂移；门控在 buildRuntime——seedModel.input 含 image 才生效）。 */
+  readonly restoreImageCount?: () => number;
   /** U4 占用协调服务（instantiatedSnapshot 声明面=注册面铁律的 coord 旗标源；缺省 = false 剔除）。 */
   readonly coordination?: CoordinationService;
   readonly compactionSettings: () => CompactionSettings;
@@ -520,6 +534,23 @@ export function buildSessionRuntimeFactory(ctx: SessionRuntimeFactoryCtx): (mate
       provider: seedModel.provider,
       model: seedModel.id,
     });
+    // 图片上下文生命周期治理批：冷恢复重锚——TR-45 工具中间态不回填导致
+    // 重启后生成图失忆，这里从 DB 恢复的 toolCalls 取最近 K 张生成类图块
+    // 合成 user 消息拼进 seed 尾部。门控：模型 input 声明含 image（E-335
+    // 同款判据——纯文本模型合成图块会被降级占位符，零收益白占请求）；
+    // 张数现值读面缺省（测试形态）= 0 不重锚，行为零漂移。
+    if (
+      ctx.restoreImageCount !== undefined &&
+      seedModel.input.includes("image") &&
+      material.toolCalls.length > 0
+    ) {
+      const anchors = restoreImageMessages(
+        material.toolCalls,
+        ctx.restoreImageCount(),
+        material.session.mainInstanceId,
+      );
+      if (anchors.length > 0) seed.push(...anchors);
+    }
     // T2 turn diff：会话级 diff 状态（挂 runtime——全内存零持久化；
     // engineFor 写钩子与 ChatService 轮次挂点同一状态闭包绑定）
     const diffState = createTurnDiffState();

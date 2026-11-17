@@ -1106,6 +1106,12 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     memorySearchFor,
     compactionSettings,
     imageDownscaleEnabled: () => deps.imageConfig?.current().downscaleEnabled ?? true,
+    // 图片上下文生命周期治理批：历史图衰减轮数现值读面（运行期即热——
+    // 设置页改值下一请求生效；imageConfig 缺席（测试形态）不注入，extraHooks
+    // 数组零漂移）
+    ...(deps.imageConfig !== undefined
+      ? { historyImageMaxTurns: () => deps.imageConfig!.current().historyImageMaxTurns ?? 0 }
+      : {}),
     globalThinking,
     toolCwdOf,
     turnDiff,
@@ -1183,6 +1189,11 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
       // 批E 委派（instantiatedSnapshot 声明面=注册面旗标源）
       memorySearchFor,
       compactionSettings,
+      // 图片上下文生命周期治理批：冷恢复重锚张数现值读面（imageConfig 缺席
+      // 不注入——测试形态零漂移；0 = 不重锚）
+      ...(deps.imageConfig !== undefined
+        ? { restoreImageCount: () => deps.imageConfig!.current().restoreImageCount ?? 0 }
+        : {}),
       hasMainPlan: mainPlanStack !== undefined,
       promoteDraft: (sessionId) => registry.promoteDraft(sessionId),
       // P0 熔断闸：截断风暴 → 软重置卸载（registry 晚绑闭包——promoteDraft 同款；
