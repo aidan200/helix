@@ -36,19 +36,19 @@ function view(overrides: Partial<SessionSnapshot> = {}, toolCalls: SessionStateV
 
 describe("① 快照 → SessionSnapshotDto", () => {
   // F-8 修复（thinking 批③ wire 面接通）：view.thinking additive 映射
-  test("thinking：view 携带 → DTO 同构映射；缺省 → 键不携带（additive 兼容旧组装点）", () => {
-    const withThinking = toSnapshotDto(
+  test("thinking：view 携带 → DTO 同构映射；缺省 → 键不携带（additive 兼容旧组装点）", async () => {
+    const withThinking = await toSnapshotDto(
       { ...view(), thinking: { override: "high", effective: "medium" } },
       "anthropic/test-model",
       "idle",
     );
     expect(withThinking.thinking).toEqual({ override: "high", effective: "medium" });
-    const without = toSnapshotDto(view(), "anthropic/test-model", "idle");
+    const without = await toSnapshotDto(view(), "anthropic/test-model", "idle");
     expect("thinking" in without).toBe(false);
   });
 
-  test("steerState 两态 + ts 为 epoch 毫秒 + revision 基线", () => {
-    const dto = toSnapshotDto(view(), "anthropic/test-model", "running");
+  test("steerState 两态 + ts 为 epoch 毫秒 + revision 基线", async () => {
+    const dto = await toSnapshotDto(view(), "anthropic/test-model", "running");
     expect(dto.sessionId).toBe("s-1");
     expect(dto.model).toBe("anthropic/test-model");
     expect(dto.agentState).toBe("running");
@@ -64,8 +64,8 @@ describe("① 快照 → SessionSnapshotDto", () => {
     expect(e4 && "steerState" in e4 ? e4.steerState : undefined).toBe("drained");
   });
 
-  test("首连空会话：entries 为空数组", () => {
-    const dto = toSnapshotDto(
+  test("首连空会话：entries 为空数组", async () => {
+    const dto = await toSnapshotDto(
       view({ entries: [], pendingSteer: [] }),
       "",
       "idle",
@@ -74,8 +74,8 @@ describe("① 快照 → SessionSnapshotDto", () => {
     expect(dto.revision).toBe(0);
   });
 
-  test("T11a：Entry.source → MessageEntryDto.source 透传（idle closure 注入条目快照可见；缺省不携带）", () => {
-    const dto = toSnapshotDto(
+  test("T11a：Entry.source → MessageEntryDto.source 透传（idle closure 注入条目快照可见；缺省不携带）", async () => {
+    const dto = await toSnapshotDto(
       view({
         entries: [
           { id: "e1", role: "user", text: "普通问题", turnId: null, isSteer: false, instanceId: "main", createdAt: "2026-08-15T00:00:01.000Z" },
@@ -93,8 +93,8 @@ describe("① 快照 → SessionSnapshotDto", () => {
     expect(e3).toMatchObject({ kind: "message", id: "e3", source: "progress", steerState: "drained" });
   });
 
-  test("error 条目快照映射（error entry 批）：ErrorEntryDto 全字段 + 主实例编 legacy \"main\" + 进主轴", () => {
-    const dto = toSnapshotDto(
+  test("error 条目快照映射（error entry 批）：ErrorEntryDto 全字段 + 主实例编 legacy \"main\" + 进主轴", async () => {
+    const dto = await toSnapshotDto(
       view({
         entries: [
           { id: "e1", role: "user", text: "问", turnId: null, isSteer: false, instanceId: "main", createdAt: "2026-08-15T00:00:01.000Z" },
@@ -118,8 +118,8 @@ describe("① 快照 → SessionSnapshotDto", () => {
 });
 
 describe("①-b D-1：快照合并工具调用记录（SessionStateView → 时间序 entries）", () => {
-  test("工具条目按 ts 插入正确位置（user→tool→assistant）+ revision = 合并总数 + durationMs", () => {
-    const dto = toSnapshotDto(
+  test("工具条目按 ts 插入正确位置（user→tool→assistant）+ revision = 合并总数 + durationMs", async () => {
+    const dto = await toSnapshotDto(
       view(
         {
           entries: [
@@ -156,8 +156,8 @@ describe("①-b D-1：快照合并工具调用记录（SessionStateView → 时�
     });
   });
 
-  test("三态映射：failed→error+result=error 文案；running→running 无 result/durationMs", () => {
-    const dto = toSnapshotDto(
+  test("三态映射：failed→error+result=error 文案；running→running 无 result/durationMs", async () => {
+    const dto = await toSnapshotDto(
       view(
         { entries: [] },
         [
@@ -176,8 +176,8 @@ describe("①-b D-1：快照合并工具调用记录（SessionStateView → 时�
     expect(running).not.toHaveProperty("durationMs");
   });
 
-  test("failed 且无 error 时回退 result 字段；ts 并列时消息在前、工具间保持迭代序（稳定排序）", () => {
-    const dto = toSnapshotDto(
+  test("failed 且无 error 时回退 result 字段；ts 并列时消息在前、工具间保持迭代序（稳定排序）", async () => {
+    const dto = await toSnapshotDto(
       view(
         {
           entries: [
@@ -593,8 +593,8 @@ describe("③ agent.* 编排生命周期族 → 协议事件帧（T2.3，契约 
 });
 
 describe("code-review M：SubAgent error 条目 wire 语义钉样（全抑制口径文档化）", () => {
-  test("SubAgent error 条目：主轴 DTO 携带 instanceId（shell 判别排除主流）+ 实例通道三槽不收 error", () => {
-    const dto = toSnapshotDto(
+  test("SubAgent error 条目：主轴 DTO 携带 instanceId（shell 判别排除主流）+ 实例通道三槽不收 error", async () => {
+    const dto = await toSnapshotDto(
       {
         ...view({
           entries: [

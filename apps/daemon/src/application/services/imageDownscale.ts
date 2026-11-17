@@ -85,3 +85,68 @@ export async function downscaleForContext(
     return null; // 解码/编码异常 → 原图直通
   }
 }
+
+// ── wire 面编码阶梯（方向 A 批，2026-11-17）──────────────────────────
+// 冷恢复「反了」修正：用户面 wire 帧超预算原图从省略注记升级为压缩副本。
+// 与 downscaleForContext（LLM 面管线）解耦：目标不同（≤ 预算字节 vs 1536/q85
+// 观感中值）、失败语义不同（null → 省略注记 vs null → 原图直通）。
+
+/** wire 副本目标字节（编码产物上限）：base64 膨胀 4/3 后仍 ≤ 96KB 预算。 */
+const WIRE_ENCODE_TARGET_BYTES = 70 * 1024;
+
+/** 阶梯（长边 × 质量）：逐级尝试直至达标；走尽仍超 → null（回落省略注记）。 */
+const WIRE_LADDER: ReadonlyArray<readonly [number, number]> = [
+  [1536, 85],
+  [1280, 80],
+  [1024, 75],
+  [896, 70],
+  [704, 60],
+];
+
+/**
+ * 把超预算图 dataURL 编码为 wire 可承载的压缩副本（JPEG/WebP）。
+ *
+ * @returns null = 非法 dataURL / GIF（动图不可缩）/ 阶梯走尽仍超目标；
+ *          非 null = 新 dataURL（字节 ≤ WIRE_ENCODE_TARGET_BYTES）。
+ */
+export async function encodeForWireDataUrl(dataUrl: string): Promise<string | null> {
+  const m = /^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/=]+)$/s.exec(dataUrl);
+  if (m === null || m[1] === undefined || m[2] === undefined) return null;
+  const [, mime, b64] = m as unknown as [string, string, string];
+  if (mime === "image/gif") return null; // 动图直通语义（帧序列不可单帧缩）
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(Buffer.from(b64, "base64"));
+  } catch {
+    return null;
+  }
+  let sharpFactory: (b: Uint8Array) => SharpInstance;
+  try {
+    const mod = (await import("sharp")) as unknown as { default: (b: Uint8Array) => SharpInstance };
+    sharpFactory = mod.default;
+  } catch {
+    return null; // sharp 不可用 → 省略注记回落
+  }
+  for (const [edge, quality] of WIRE_LADDER) {
+    try {
+      const inst = sharpFactory(bytes);
+      const meta = await inst.metadata();
+      const width = meta.width ?? 0;
+      const height = meta.height ?? 0;
+      if (width <= 0 || height <= 0) return null;
+      const longEdge = Math.max(width, height);
+      const pipeline =
+        longEdge > edge ? (longEdge === width ? inst.resize({ width: edge }) : inst.resize({ height: edge })) : inst;
+      const hasAlpha = meta.hasAlpha === true;
+      const encoded = await (hasAlpha ? pipeline.webp({ quality }) : pipeline.jpeg({ quality })).toBuffer();
+      if (encoded.byteLength <= WIRE_ENCODE_TARGET_BYTES) {
+        const outMime = hasAlpha ? "image/webp" : "image/jpeg";
+        return `data:${outMime};base64,${encoded.toString("base64")}`;
+      }
+      // 仍超 → 下一级阶梯（更小长边 + 更低质量）
+    } catch {
+      return null; // 解码失败（垃圾字节）——非「太大」类失败，阶梯无意义
+    }
+  }
+  return null;
+}

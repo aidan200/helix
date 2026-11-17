@@ -231,9 +231,13 @@ describe("AG-12 / TP-CL6-3（A 半）：ws-server 编排在 service（import 白
           //（parseImageConfig）零服务状态，handler 只引校验边界常量
           //（IMAGE_HISTORY_MAX_TURNS_LIMIT/IMAGE_RESTORE_COUNT_LIMIT），
           // 与 ImageConfigStore（service 依赖注入）同文件不服务面。
+          // 方向 A 批：imageDownscale 同款——downscaleForContext/
+          // encodeForWireDataUrl 纯函数（sharp 动态 import 零状态），
+          // SnapshotMapper wire 副本编码运行时直调，注入无收益。
           const pureUtilRuntimeSpec =
             /\/stt\/VocabularyBuilder$/.test(spec) ||
-            /\/services\/imageConfig$/.test(spec);
+            /\/services\/imageConfig$/.test(spec) ||
+            /\/services\/imageDownscale$/.test(spec);
           if (!serviceTypeOnly && !pureUtilRuntimeSpec) {
             expect(runtimeAllowed(rel, spec), `ws-server/${rel} 运行时 import 越界：${spec}`).toBe(true);
           }
@@ -255,6 +259,7 @@ describe("AG-12 / TP-CL6-3（A 半）：ws-server 编排在 service（import 白
         // 纯函数工具面运行时例外（口径见正面 pureUtilRuntimeSpec 注释）
         if (/\/stt\/VocabularyBuilder$/.test(spec)) continue;
         if (/\/services\/imageConfig$/.test(spec)) continue;
+        if (/\/services\/imageDownscale$/.test(spec)) continue;
         expect(spec, `ws-server/${rel} 不得依赖 service/infra/driven：${spec}`).not.toMatch(/services\/|infrastructure\/|\/driven\//);
       }
     }

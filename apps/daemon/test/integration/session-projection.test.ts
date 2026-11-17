@@ -236,7 +236,7 @@ describe("T2.1 ③ 恢复重放含 SubAgent 历史（重启后快照/抽屉读�
     if (spawn2.status === "rejected") throw new Error(`spawn 被拒：${spawn2.error}`);
     const agentId = spawn2.agentId;
     await until(() => rig.daemon.orchestration.status(agentId)![0]!.state === "done", 5000, "SubAgent 收口");
-    const dto = toSnapshotDto(rig.daemon.session.getSnapshot(), "fake/model", "idle");
+    const dto = await toSnapshotDto(rig.daemon.session.getSnapshot(), "fake/model", "idle");
     const agent = dto.instances?.find((i) => i.instanceId === agentId);
     expect(agent).toBeDefined();
     expect(agent!.channels?.messages?.length).toBe(1);

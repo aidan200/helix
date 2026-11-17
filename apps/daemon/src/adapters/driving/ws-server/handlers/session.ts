@@ -60,9 +60,9 @@ export function handleSessionSubscribe(ctx: SessionCommandContext): void {
     // 后台流式会话锚定，盖目标会话快照即串台）
     void ctx.directory
       .getSessionView(target)
-      .then((view) => {
+      .then(async (view) => {
         const stamp = ctx.sessionStamp(view);
-        ctx.sendNow(sender, ctx.snapshotFrame(view, stamp.model, stamp.agentState));
+        ctx.sendNow(sender, await ctx.snapshotFrame(view, stamp.model, stamp.agentState));
       })
       .catch((err) => {
         // M4③：失败补 commandError 回执（H5 同口径——客户端可感知不静默；
@@ -122,7 +122,7 @@ export function handleSessionLoadHistory(ctx: SessionCommandContext): void {
     try {
       const sessionId = await ctx.directory.resolveTarget(target);
       const view = await ctx.directory.getSessionView(sessionId);
-      const page = historyPage(view, beforeEntryId, limit);
+      const page = await historyPage(view, beforeEntryId, limit);
       const frame: SessionLoadHistoryResultEvent = {
         v: PROTOCOL_VERSION,
         sessionId, // 目标会话归属
@@ -168,7 +168,7 @@ export function handleSessionInstanceChannels(ctx: SessionCommandContext): void 
     try {
       const sessionId = await ctx.directory.resolveTarget(target);
       const view = await ctx.directory.getSessionView(sessionId);
-      const page = instanceChannelsPage(view, instanceId, beforeEntryId, limit);
+      const page = await instanceChannelsPage(view, instanceId, beforeEntryId, limit);
       const frame: SessionInstanceChannelsResultEvent = {
         v: PROTOCOL_VERSION,
         sessionId,

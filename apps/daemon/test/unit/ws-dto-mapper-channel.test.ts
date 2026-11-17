@@ -149,7 +149,7 @@ describe("T3.1 EventStream：thinking delta 流式帧（不落盘通道）", () 
 });
 
 describe("T3.1 快照：entries 合并 thinking/compaction 变体（重启回放数据源）", () => {
-  test("toSnapshotDto 输出四类 EntryDto 混排（时间序）", () => {
+  test("toSnapshotDto 输出四类 EntryDto 混排（时间序）", async () => {
     const messageEntry = {
       id: "e1",
       role: "user" as const,
@@ -169,7 +169,7 @@ describe("T3.1 快照：entries 合并 thinking/compaction 变体（重启回放
       },
       toolCalls: [],
     };
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     expect(dto.entries.map((e) => e.kind)).toEqual(["message", "thinking", "compaction"]);
     const t = dto.entries[1] as { kind: string; text: string; durationMs: number };
     expect(t.kind).toBe("thinking");
@@ -182,7 +182,7 @@ describe("T3.1 快照：entries 合并 thinking/compaction 变体（重启回放
 });
 
 describe("T3.2 快照：usage 聚合 + instances[].usage 小计 DTO 映射（契约 §6.2）", () => {
-  test("view.usage → SessionUsageDto{total,compaction}；instances[].usage → AgentInstanceDto.usage 七字段不变形", () => {
+  test("view.usage → SessionUsageDto{total,compaction}；instances[].usage → AgentInstanceDto.usage 七字段不变形", async () => {
     const usage = { input: 11, output: 26, cacheRead: 0, cacheWrite: 0, reasoning: 5, totalTokens: 81, cost: 0.04 };
     const view = {
       session: {
@@ -218,7 +218,7 @@ describe("T3.2 快照：usage 聚合 + instances[].usage 小计 DTO 映射（契
         compaction: { input: 40, output: 6, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 46, cost: 0.01 },
       },
     };
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
 
     expect(dto.usage).toEqual(view.usage); // SessionUsageDto 同构直映射
     expect(dto.instances).toHaveLength(2);
@@ -257,7 +257,7 @@ describe("轮末 token 用量：turnId/byTurn wire 面（additive）", () => {
     expect("turnId" in (frame2 as { payload: object }).payload).toBe(false);
   });
 
-  test("MessageEntryDto.turnId 透传：entry.turnId 非 null 携带；null 不携带键", () => {
+  test("MessageEntryDto.turnId 透传：entry.turnId 非 null 携带；null 不携带键", async () => {
     const mkEntry = (id: string, turnId: string | null) => ({
       id,
       role: "assistant" as const,
@@ -277,25 +277,25 @@ describe("轮末 token 用量：turnId/byTurn wire 面（additive）", () => {
       },
       toolCalls: [],
     };
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     const e1 = dto.entries.find((e) => e.id === "e1");
     const e2 = dto.entries.find((e) => e.id === "e2");
     expect(e1?.kind === "message" && e1.turnId).toBe("turn-1");
     expect(e2?.kind === "message" && "turnId" in e2).toBe(false);
   });
 
-  test("快照 usage.byTurn 透传（非空携带；空/缺席不下发）", () => {
+  test("快照 usage.byTurn 透传（非空携带；空/缺席不下发）", async () => {
     const u = { input: 10, output: 20, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 30, cost: 0.01 };
     const view = {
       session: { sessionId: "s-1", createdAt: new Date(0).toISOString(), entries: [], turns: [], pendingSteer: [] },
       toolCalls: [],
       usage: { total: u, compaction: { ...u, input: 0 }, byTurn: { "turn-1": u } },
     };
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     expect(dto.usage?.byTurn?.["turn-1"]).toEqual(u);
 
     const viewEmpty = { ...view, usage: { total: u, compaction: { ...u, input: 0 }, byTurn: {} } };
-    const dtoEmpty = toSnapshotDto(viewEmpty, "anthropic/fake", "idle");
+    const dtoEmpty = await toSnapshotDto(viewEmpty, "anthropic/fake", "idle");
     expect(dtoEmpty.usage && "byTurn" in dtoEmpty.usage).toBe(false);
   });
 });

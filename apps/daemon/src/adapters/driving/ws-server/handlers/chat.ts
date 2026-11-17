@@ -57,12 +57,12 @@ export function handleChatSend(ctx: ChatCommandContext): void {
           return;
         }
         ctx.events.subscribeSession(sender, sessionId);
-        return ctx.directory.getSessionView(sessionId).then((view) => {
+        return ctx.directory.getSessionView(sessionId).then(async (view) => {
           // 草稿快照盖新会话自身章（竞态窗口关闭：A 后台流式事件
           // 可在 register 后立即把 current 拉回 A，getStatus() 不可用作
           // per-session 帧盖章源）
           const stamp = ctx.sessionStamp(view);
-          ctx.sendNow(sender, ctx.snapshotFrame(view, stamp.model, stamp.agentState));
+          ctx.sendNow(sender, await ctx.snapshotFrame(view, stamp.model, stamp.agentState));
         });
       })
         // ImageValidationError（数量/格式/尺寸/生成中带图）→ 点对点回执

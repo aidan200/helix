@@ -603,7 +603,7 @@ export class WsServerAdapter {
       // E-54 纪律唯一例外点收口；与 handlers/chat.ts/session.ts 同构）。
       // welcome 仍取 getStatus（连接级帧回带全局现值，非 per-session 盖章面）。
       const stamp = this.sessionStamp(view);
-      this.sendNow(sender, this.snapshotFrame(view, stamp.model, stamp.agentState));
+      this.sendNow(sender, await this.snapshotFrame(view, stamp.model, stamp.agentState));
     }
     } catch (err) {
       // 兜底拒绝路径（E-54 同处置）：先发帧再 close；发送面自身崩坏时
@@ -618,14 +618,14 @@ export class WsServerAdapter {
   }
 
   /** session.snapshot 帧（v0.2 章印：sessionId = 会话归属 + channel=session；AD-1 尾窗口径）。 */
-  private snapshotFrame(view: SessionStateView, model: string, agentState: AgentStateDto): SessionSnapshotEvent {
+  private async snapshotFrame(view: SessionStateView, model: string, agentState: AgentStateDto): Promise<SessionSnapshotEvent> {
     return {
       v: PROTOCOL_VERSION,
       sessionId: view.session.sessionId,
       channel: "session",
       type: "session.snapshot",
       payload: {
-        snapshot: toSnapshotDto(view, model, agentState, { tailSize: this.deps.tailSize ?? TAIL_WINDOW_SIZE }),
+        snapshot: await toSnapshotDto(view, model, agentState, { tailSize: this.deps.tailSize ?? TAIL_WINDOW_SIZE }),
       },
     };
   }

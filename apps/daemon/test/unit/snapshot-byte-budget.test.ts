@@ -110,15 +110,15 @@ function bigView(): SessionStateView {
 }
 
 describe("快照字节预算（重连循环第二轮修复）", () => {
-  test("大体量视图：快照序列化 ≤ 预算（主轴 + 通道合计有界）——事故形态回归", () => {
-    const dto = toSnapshotDto(bigView(), "anthropic/fake", "idle");
+  test("大体量视图：快照序列化 ≤ 预算（主轴 + 通道合计有界）——事故形态回归", async () => {
+    const dto = await toSnapshotDto(bigView(), "anthropic/fake", "idle");
     const size = JSON.stringify(dto).length;
     // 预算约束条目集（entries/tail/channels）；DTO 元数据（usage/plan 等）留 64KB 余量
     expect(size).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES + 64 * KB);
   });
 
-  test("SubAgent 通道截断：tools 通道 ≤ CHANNEL_TAIL_SIZE 且 truncated=true（300 条 40KB 工具结果不整帧下发）", () => {
-    const dto = toSnapshotDto(bigView(), "anthropic/fake", "idle");
+  test("SubAgent 通道截断：tools 通道 ≤ CHANNEL_TAIL_SIZE 且 truncated=true（300 条 40KB 工具结果不整帧下发）", async () => {
+    const dto = await toSnapshotDto(bigView(), "anthropic/fake", "idle");
     const agent = dto.instances?.find((i) => i.instanceId === "agent-1");
     expect(agent?.channels?.tools).toBeDefined();
     expect(agent!.channels!.tools!.length).toBeLessThanOrEqual(CHANNEL_TAIL_SIZE);
@@ -129,8 +129,8 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
     expect(ids[ids.length - 1]).toBe("tc-299");
   });
 
-  test("主轴字节窗：60×100KB 主消息超出预算 → tail 保最新且 tailStartCursor 指向实际首条", () => {
-    const dto = toSnapshotDto(bigView(), "anthropic/fake", "idle");
+  test("主轴字节窗：60×100KB 主消息超出预算 → tail 保最新且 tailStartCursor 指向实际首条", async () => {
+    const dto = await toSnapshotDto(bigView(), "anthropic/fake", "idle");
     expect(dto.entries.length).toBeLessThanOrEqual(TAIL_WINDOW_SIZE);
     expect(dto.entries.length).toBeGreaterThan(0);
     // 保最新：末条必在（主轴最新条目不被预算裁掉；a-* 为 SubAgent 条目不在主轴）
@@ -143,7 +143,7 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
 
   // 评审 F2 #20：2MB 预算是软顶——「单条超预算保底 1 条」让单个巨型工具结果整条进帧，
   // 可重现 >8MB 背压 close(4000) 重连循环。单条必须硬顶压缩。
-  test("巨型单条工具结果（6MB）→ 压进单条硬顶，整帧仍在预算内（不再击穿软顶）", () => {
+  test("巨型单条工具结果（6MB）→ 压进单条硬顶，整帧仍在预算内（不再击穿软顶）", async () => {
     const view = {
       session: {
         sessionId: "s-giant",
@@ -165,7 +165,7 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
         },
       ],
     } as unknown as SessionStateView;
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     const size = JSON.stringify(dto).length;
     expect(size).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES + 64 * KB);
     const giant = dto.entries.find((e) => e.id === "tc-giant");
@@ -181,7 +181,7 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
   // WKWebView（JSC）主线程 parse+<img> 大图解码长阻塞 → WS 被断 → 重连
   // → 快照重发重置已加载历史 → 「无法加载历史，会卡住」循环（daemon 日志
   // 11:08-11:10 重连风暴实证；daemon 端快照/分页毫秒级健康）。
-  test("user entry 携带超大 images（2.4MB dataURL）→ 快照/分页下发面省略大图（不整帧下发）", () => {
+  test("user entry 携带超大 images（2.4MB dataURL）→ 快照/分页下发面省略大图（不整帧下发）", async () => {
     const bigPng = `data:image/png;base64,${"A".repeat(2400 * KB)}`;
     const smallJpg = `data:image/jpeg;base64,${"B".repeat(30 * KB)}`;
     const view = {
@@ -206,7 +206,7 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
       },
       toolCalls: [],
     } as unknown as SessionStateView;
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     expect(JSON.stringify(dto).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
     const imgEntry = dto.entries.find((e) => e.id === "e-img") as unknown as { images?: string[] };
     expect(imgEntry).toBeDefined(); // 条目仍在（结构保留）
@@ -230,14 +230,14 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
       ...view,
       session: { ...view.session, entries: [...view.session.entries, later] },
     } as unknown as SessionStateView;
-    const page = historyPage(view2, "e-after", 50);
+    const page = await historyPage(view2, "e-after", 50);
     const pageImg = page.entries.find((e) => e.id === "e-img") as unknown as { images?: string[] };
     expect(pageImg?.images?.[0]).toContain("image omitted");
     expect(pageImg?.images?.[1]).toBe(smallJpg);
     expect(JSON.stringify(page).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
   });
 
-  test("小会话零截断：预算内通道不带 truncated 键（additive 缺省兼容）", () => {
+  test("小会话零截断：预算内通道不带 truncated 键（additive 缺省兼容）", async () => {
     const view = {
       session: {
         sessionId: "s-small",
@@ -269,13 +269,13 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
         },
       ],
     } as unknown as SessionStateView;
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     const agent = dto.instances?.find((i) => i.instanceId === "agent-1");
     expect(agent?.channels?.tools).toHaveLength(1);
     expect(agent?.channels?.truncated).toBeUndefined();
   });
 
-  test("单条超预算条目保底 1 条（快照非空进度保证）", () => {
+  test("单条超预算条目保底 1 条（快照非空进度保证）", async () => {
     const view = {
       session: {
         sessionId: "s-one",
@@ -287,11 +287,11 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
       },
       toolCalls: [],
     } as unknown as SessionStateView;
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     expect(dto.entries.length).toBe(1);
   });
 
-  test("多实例公平分摊：40 个实例共享通道预算，无单实例独占（后位实例通道非空）", () => {
+  test("多实例公平分摊：40 个实例共享通道预算，无单实例独占（后位实例通道非空）", async () => {
     const entries: unknown[] = [];
     const tools: ToolCallRecordData[] = [];
     const instances: unknown[] = [];
@@ -321,7 +321,7 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
       toolCalls: tools,
       instances,
     } as unknown as SessionStateView;
-    const dto = toSnapshotDto(view, "anthropic/fake", "idle");
+    const dto = await toSnapshotDto(view, "anthropic/fake", "idle");
     // 首位实例吃满后，末位实例通道仍非空（公平分摊而非顺序倾占）
     const last = dto.instances?.find((i) => i.instanceId === "agent-39");
     expect((last?.channels?.tools?.length ?? 0)).toBeGreaterThan(0);
@@ -329,10 +329,10 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
     expect(JSON.stringify(dto).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES + 64 * KB);
   });
 
-  test("loadHistory 分页同预算：大结果页有界（hasMore/nextCursor 语义随字节窗收敛）", () => {
+  test("loadHistory 分页同预算：大结果页有界（hasMore/nextCursor 语义随字节窗收敛）", async () => {
     const view = bigView();
     const cursor = "m-59"; // 主轴在 m-59 之前还有 59 条大消息
-    const page = historyPage(view, cursor, 200);
+    const page = await historyPage(view, cursor, 200);
     expect(JSON.stringify(page.entries).length).toBeLessThanOrEqual(SNAPSHOT_BUDGET_BYTES);
     expect(page.entries.length).toBeLessThan(59);
     expect(page.hasMore).toBe(true);
@@ -343,8 +343,8 @@ describe("快照字节预算（重连循环第二轮修复）", () => {
 });
 
 describe("channels 惰性化批（快照预览 + 按需分页）", () => {
-  test("快照通道预览化：每槽 ≤ SNAPSHOT_CHANNEL_PREVIEW(2) 且 truncated=true（完整历史走按需拉取）", () => {
-    const dto = toSnapshotDto(bigView(), "anthropic/fake", "idle");
+  test("快照通道预览化：每槽 ≤ SNAPSHOT_CHANNEL_PREVIEW(2) 且 truncated=true（完整历史走按需拉取）", async () => {
+    const dto = await toSnapshotDto(bigView(), "anthropic/fake", "idle");
     const agent = dto.instances?.find((i) => i.instanceId === "agent-1");
     // fixture 主轴 30 条×100KB 吃满主轴预算 → 通道份额兑底 4KB——预览槽可能
     // 被字节预算进一步压到 1 条；预览语义 = ≤2 条 + 保最新 + truncated 标记
@@ -360,9 +360,9 @@ describe("channels 惰性化批（快照预览 + 按需分页）", () => {
     expect(thinking[thinking.length - 1]!.id).toBe("a-49");
   });
 
-  test("instanceChannelsPage 首页：打平时间轴保最新 limit 条 + hasMore/nextCursor 游标", () => {
+  test("instanceChannelsPage 首页：打平时间轴保最新 limit 条 + hasMore/nextCursor 游标", async () => {
     const view = bigView();
-    const page = instanceChannelsPage(view, "agent-1", undefined, 10);
+    const page = await instanceChannelsPage(view, "agent-1", undefined, 10);
     // 时间线尾部 = tools（tc-290..299 都晚于全部 thinking）
     expect(page.channels.tools?.length).toBe(10);
     expect(page.channels.tools![0]!.id).toBe("tc-290");
@@ -372,10 +372,10 @@ describe("channels 惰性化批（快照预览 + 按需分页）", () => {
     expect(page.nextCursor).toBe("tc-290");
   });
 
-  test("instanceChannelsPage 游标回溯：nextCursor 续拉更早页（跨槽归并升序）", () => {
+  test("instanceChannelsPage 游标回溯：nextCursor 续拉更早页（跨槽归并升序）", async () => {
     const view = bigView();
     // 游标 tc-270：更早段 = 270 条 tools + 50 条 thinking（thinking ts 1490 < tc-0 ts 2000）
-    const page = instanceChannelsPage(view, "agent-1", "tc-270", 20);
+    const page = await instanceChannelsPage(view, "agent-1", "tc-270", 20);
     // 更早段尾部 20 条 = tc-250..269（tools 连续段）
     expect(page.channels.tools?.length).toBe(20);
     expect(page.channels.tools![0]!.id).toBe("tc-250");
@@ -383,19 +383,19 @@ describe("channels 惰性化批（快照预览 + 按需分页）", () => {
     expect(page.hasMore).toBe(true);
     expect(page.nextCursor).toBe("tc-250");
     // 回溯到 thinking 段（游标 tc-5 → 更早段含全部 thinking）
-    const page2 = instanceChannelsPage(view, "agent-1", "tc-5", 60);
+    const page2 = await instanceChannelsPage(view, "agent-1", "tc-5", 60);
     expect(page2.channels.thinking?.length).toBe(50); // thinking 全量在页内
     expect(page2.channels.tools?.length).toBe(5); // tc-0..4
     expect(page2.hasMore).toBe(false);
     expect(page2.nextCursor).toBeNull();
   });
 
-  test("instanceChannelsPage 边界：main 实例与未知实例抛错 / 大页受字节窗收敛", () => {
+  test("instanceChannelsPage 边界：main 实例与未知实例抛错 / 大页受字节窗收敛", async () => {
     const view = bigView();
-    expect(() => instanceChannelsPage(view, "main", undefined, 10)).toThrow(/主实例/);
-    expect(() => instanceChannelsPage(view, "agent-x", undefined, 10)).toThrow(/不在会话实例清单/);
+    await expect(instanceChannelsPage(view, "main", undefined, 10)).rejects.toThrow(/主实例/);
+    await expect(instanceChannelsPage(view, "agent-x", undefined, 10)).rejects.toThrow(/不在会话实例清单/);
     // limit=1000 但 350 条×40KB ≈ 12MB >> 2MB 字节预算：保最新收敛 + 游标续拉
-    const full = instanceChannelsPage(view, "agent-1", undefined, 1000);
+    const full = await instanceChannelsPage(view, "agent-1", undefined, 1000);
     expect(JSON.stringify(full.channels).length).toBeLessThanOrEqual(2 * 1024 * 1024);
     expect(full.hasMore).toBe(true);
     expect(full.nextCursor).toBe(full.channels.tools![0]!.id);
@@ -405,16 +405,16 @@ describe("channels 惰性化批（快照预览 + 按需分页）", () => {
 // ── instanceChannelsPage limit 防御钳制（低危批：与 historyPage 同口径） ──
 
 describe("instanceChannelsPage limit 钳制", () => {
-  test("NaN / 0 / 负数 / Infinity → 回落缺省页宽或钳到边（不整段返回、不空页）", () => {
+  test("NaN / 0 / 负数 / Infinity → 回落缺省页宽或钳到边（不整段返回、不空页）", async () => {
     const view = bigView();
     // NaN：旧实现 earlier.length > NaN 恒 false → 整段（300 条 tools）返回
-    const nan = instanceChannelsPage(view, "agent-1", undefined, Number.NaN);
+    const nan = await instanceChannelsPage(view, "agent-1", undefined, Number.NaN);
     expect((nan.channels.tools?.length ?? 0) + (nan.channels.thinking?.length ?? 0) + (nan.channels.messages?.length ?? 0)).toBe(50);
     // 0 → 钳到 1（保最新一条），不是空页
-    const zero = instanceChannelsPage(view, "agent-1", undefined, 0);
+    const zero = await instanceChannelsPage(view, "agent-1", undefined, 0);
     expect(zero.channels.tools?.length).toBe(1);
     // 负数 → 同钳到 1（旧实现 slice(len-(-5)) 反向取尾 5 条语义错乱）
-    const neg = instanceChannelsPage(view, "agent-1", undefined, -5);
+    const neg = await instanceChannelsPage(view, "agent-1", undefined, -5);
     expect(neg.channels.tools?.length).toBe(1);
   });
 });

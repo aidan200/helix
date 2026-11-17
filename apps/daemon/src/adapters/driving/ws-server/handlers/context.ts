@@ -95,12 +95,12 @@ export interface ConnState {
 /** per-session 快照盖章（语义 = WsServerAdapter.sessionStamp：view 同源组装，禁 getStatus 串台）。 */
 export type SessionStamp = (view: SessionStateView) => { model: string; agentState: AgentStateDto };
 
-/** session.snapshot 组帧（语义 = WsServerAdapter.snapshotFrame：AD-1 尾窗口径；实现留 adapter）。 */
+/** session.snapshot 组帧（语义 = WsServerAdapter.snapshotFrame：AD-1 尾窗口径；实现留 adapter；async = wire 图片副本编码）。 */
 export type SnapshotFrame = (
   view: SessionStateView,
   model: string,
   agentState: AgentStateDto,
-) => SessionSnapshotEvent;
+) => Promise<SessionSnapshotEvent>;
 
 /**
  * model/auth 族命令处理上下文（WsServerAdapter.routeCommand 解构后供出）。

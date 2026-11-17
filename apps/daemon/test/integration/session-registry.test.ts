@@ -365,7 +365,7 @@ describe("T2.2 ④ 尾窗切法（AD-1：主轴尾窗 30 + per-instance 完整 +
       await new Promise((r) => setTimeout(r, 100)); // 投影落库
 
       const view = await dir.getSessionView(a.sessionId);
-      const dto = toSnapshotDto(view, "fake/model", "idle");
+      const dto = await toSnapshotDto(view, "fake/model", "idle");
       // 主轴尾窗 30：tail 恰 30 条且全为主实例（不含 agent-1 归属）
       expect(dto.tail).toHaveLength(TAIL_WINDOW_SIZE);
       expect(dto.tail!.every((e) => e.instanceId === undefined)).toBe(true);
@@ -379,19 +379,19 @@ describe("T2.2 ④ 尾窗切法（AD-1：主轴尾窗 30 + per-instance 完整 +
       expect(agent?.channels?.tools as unknown[] | undefined).toHaveLength(1);
 
       // loadHistory 分页：首页（游标=tailStartCursor）取更早历史
-      const first = historyPage(view, dto.tailStartCursor!);
+      const first = await historyPage(view, dto.tailStartCursor!);
       expect(first.entries).toHaveLength(2); // 32-30 = 2 条更早
       expect(first.hasMore).toBe(false);
       expect(first.nextCursor).toBe(null);
       // limit=1 分页：hasMore + nextCursor 链式
-      const page1 = historyPage(view, dto.tailStartCursor!, 1);
+      const page1 = await historyPage(view, dto.tailStartCursor!, 1);
       expect(page1.entries).toHaveLength(1);
       expect(page1.hasMore).toBe(true);
-      const page2 = historyPage(view, page1.nextCursor!, 50);
+      const page2 = await historyPage(view, page1.nextCursor!, 50);
       expect(page2.entries).toHaveLength(1);
       expect(page2.hasMore).toBe(false);
       // 游标非法（SubAgent 条目 id 不在主轴）→ 抛错（WS 侧转 invalid_cursor）
-      expect(() => historyPage(view, `${agentId}#1`)).toThrow();
+      await expect(historyPage(view, `${agentId}#1`)).rejects.toThrow();
     } finally {
       await rig.dispose();
     }

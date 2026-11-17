@@ -20,6 +20,7 @@ import type { SessionMetaView } from "../../../application/ports/inbound/Session
 import type { SessionUsageSummary, UsageSummary } from "../../../domain/session/SessionSnapshot";
 import type { WorkItemData } from "../../../application/ports/outbound/WorkLedgerPort";
 import { isMainAxisEntry, sessionEntryDto, toolCallEntryDto, WIRE_LEGACY_MAIN_ID } from "./EntryDtoMapper";
+import { encodeForWireDataUrl } from "../../../application/services/imageDownscale";
 // 投影收敛：entry 排序基元 + spawn 锚权威计算单源 @helix/protocol
 // projection（原 EntryDtoMapper.entrySortKey / SpawnAnchor.ts 两纯函数迁出）
 import { computeAnchorEntryId, entrySortKey, TAIL_WINDOW_SIZE } from "@helix/protocol";
@@ -137,12 +138,12 @@ export function sessionPlanPayloadOf(
  * 携带 truncated: true——F-14⑤「完整保留不截断」经背压断连循环事故降级为
  * 「有界保最新 + 截断标记」）；totalEntries/tailStartCursor 分页指示。
  */
-export function toSnapshotDto(
+export async function toSnapshotDto(
   view: SessionStateView,
   model: string,
   agentState: AgentStateDto,
   opts: SnapshotTailOptions = {},
-): SessionSnapshotDto {
+): Promise<SessionSnapshotDto> {
   const snapshot = view.session;
   const merged = assembleMerged(view);
   // 主时间轴 = 主实例条目 + 定向 steer 干预条目（契约 v0.3 §3.2）；尾窗只作用于主轴（AD-1）
@@ -151,10 +152,10 @@ export function toSnapshotDto(
   const budgetBytes = opts.budgetBytes ?? SNAPSHOT_BUDGET_BYTES;
   const channelTail = opts.channelTail ?? SNAPSHOT_CHANNEL_PREVIEW;
   const countTail = mainAxis.length > tailSize ? mainAxis.slice(mainAxis.length - tailSize) : mainAxis;
-  const { entries: tail, usedBytes } = byteTailNewest(countTail, Math.floor(budgetBytes / 2));
+  const { entries: tail, usedBytes } = await byteTailNewest(countTail, Math.floor(budgetBytes / 2));
   // 帧级计账（快照体量批）：entries 与 tail 同源双写（v0.2 兼容别名——wire
   // 上同数组序列化两次），主轴占用按双份计；通道预算 = 余量。
-  const agentDtos = dtoInstances(view, merged, {
+  const agentDtos = await dtoInstances(view, merged, {
     channelTail,
     channelBudgetBytes: Math.max(0, budgetBytes - usedBytes * 2),
   });
@@ -208,11 +209,11 @@ export function toSnapshotDto(
  * 字节预算（保最新——大结果工具页不再整帧下发，hasMore/nextCursor 随字节
  * 窗收敛，前端「加载更早」续拉语义不变）。
  */
-export function historyPage(
+export async function historyPage(
   view: SessionStateView,
   beforeEntryId: string,
   limit: number = HISTORY_PAGE_DEFAULT,
-): HistoryPage {
+): Promise<HistoryPage> {
   const snapshot = view.session;
   const merged = assembleMerged(view);
   const mainAxis = merged.filter(isMainAxisEntry);
@@ -228,7 +229,7 @@ export function historyPage(
     ? Math.min(Math.max(1, Math.floor(limit)), HISTORY_PAGE_MAX)
     : HISTORY_PAGE_DEFAULT;
   const countPage = earlier.length > size ? earlier.slice(earlier.length - size) : earlier;
-  const { entries: page } = byteTailNewest(countPage, SNAPSHOT_BUDGET_BYTES);
+  const { entries: page } = await byteTailNewest(countPage, SNAPSHOT_BUDGET_BYTES);
   const hasMore = earlier.length > page.length;
   return {
     entries: page,
@@ -286,17 +287,61 @@ const MAX_SINGLE_IMAGE_BYTES = 96 * 1024;
 const IMAGE_OMITTED_NOTE = (kb: number) =>
   `[image omitted: ${kb}KB 超 wire 单图预算——原图保留在会话库历史]`;
 
-/** images 数组内超限 dataURL → 省略标记（同步、无损结构）；条目本就不携图或缺省
- * 形态零触碰（additive 缺省兼容）。 */
-function capImagesBytes(entry: EntryDto): { entry: EntryDto; shrunk: boolean } {
+// ── wire 面图片压缩副本缓存（方向 A 批，2026-11-17）──────────────
+// 冷恢复「反了」修正：超预算原图从省略注记升级为降采样副本（用户裁决 A）。
+// async 编码 + 同步映射面查询；key 用内容指纹（长边+头/中/尾采样）而非
+// entry.id——同图跨条目/跨会话共享副本，且不依赖「entry id 全局不撞」假设
+// （含会话 id 撞号的测试 fixture 场景）；LRU 上限防内存无限增长
+// （256 张 × ≤96KB ≈ 24MB 最坏界）。
+const wireImageCache = new Map<string, string>();
+const WIRE_IMAGE_CACHE_CAP = 256;
+
+/** 测试面：清空 wire 副本缓存（生产无消费者）。 */
+export function clearWireImageCache(): void {
+  wireImageCache.clear();
+}
+
+/** 内容指纹 key：长度 + 头/中/尾采样（同图必然同 key；异图碰撞概率可忽略）。 */
+function wireImageKey(url: string): string {
+  const mid = Math.floor(url.length / 2);
+  return `${Buffer.byteLength(url, "utf8")}:${url.slice(0, 48)}:${url.slice(mid, mid + 32)}:${url.slice(-32)}`;
+}
+
+function rememberWireImage(key: string, dataUrl: string): void {
+  wireImageCache.delete(key); // LRU 触碰刷新
+  wireImageCache.set(key, dataUrl);
+  if (wireImageCache.size > WIRE_IMAGE_CACHE_CAP) {
+    const oldest = wireImageCache.keys().next().value;
+    if (oldest !== undefined) wireImageCache.delete(oldest);
+  }
+}
+
+/** images 数组内超限 dataURL → wire 压缩副本（缓存命中/现场编码）；
+ * 编码不可行（GIF/垃圾字节/阶梯走尽）→ 省略标记（同步结构不变）。 */
+async function capImagesBytes(entry: EntryDto): Promise<{ entry: EntryDto; shrunk: boolean }> {
   const images = (entry as { images?: readonly unknown[] }).images;
   if (!Array.isArray(images) || images.length === 0) return { entry, shrunk: false };
   let shrunk = false;
-  const next = images.map((url) => {
-    if (typeof url !== "string" || Buffer.byteLength(url, "utf8") <= MAX_SINGLE_IMAGE_BYTES) return url;
-    shrunk = true;
-    return IMAGE_OMITTED_NOTE(Math.round(Buffer.byteLength(url, "utf8") / 1024));
-  });
+  const next = await Promise.all(
+    images.map(async (url) => {
+      if (typeof url !== "string" || Buffer.byteLength(url, "utf8") <= MAX_SINGLE_IMAGE_BYTES) return url;
+      const key = wireImageKey(url);
+      const cached = wireImageCache.get(key);
+      if (cached !== undefined && Buffer.byteLength(cached, "utf8") <= MAX_SINGLE_IMAGE_BYTES) {
+        shrunk = true; // 命中即替换（漏置位会让 ！shrunk 早退回原图——探针实证）
+        wireImageCache.delete(key);
+        wireImageCache.set(key, cached); // LRU 触碰
+        return cached;
+      }
+      const encoded = await encodeForWireDataUrl(url);
+      shrunk = true;
+      if (encoded !== null) {
+        rememberWireImage(key, encoded);
+        return encoded;
+      }
+      return IMAGE_OMITTED_NOTE(Math.round(Buffer.byteLength(url, "utf8") / 1024));
+    }),
+  );
   if (!shrunk) return { entry, shrunk: false };
   return {
     entry: { ...(entry as unknown as Record<string, unknown>), images: next } as unknown as EntryDto,
@@ -335,18 +380,24 @@ function capEntryBytes(entry: EntryDto, maxBytes: number): { entry: EntryDto; by
  * 字节尾窗（保最新；单条超预算先压进单条硬顶——快照非空进度保证，F2 #20）。
  * 返回实际保留段、累计字节（供通道预算分摊）与是否发生过单条压缩。
  */
-function byteTailNewest(
+async function byteTailNewest(
   entries: readonly EntryDto[],
   budgetBytes: number,
   maxEntryBytes: number = Math.min(MAX_SINGLE_ENTRY_BYTES, Math.max(4 * 1024, budgetBytes)),
-): { entries: EntryDto[]; usedBytes: number; shrunk: boolean } {
+): Promise<{ entries: EntryDto[]; usedBytes: number; shrunk: boolean }> {
+  // 图片位 async 预处理先行（副本编码/缓存命中），预算取舍循环保持同步口径
+  const cappedList = await Promise.all(
+    entries.map(async (entry) => {
+      const cappedImages = await capImagesBytes(entry);
+      const capped = capEntryBytes(cappedImages.entry, maxEntryBytes);
+      return { cappedImages, capped };
+    }),
+  );
   let used = 0;
   const kept: EntryDto[] = [];
   let shrunk = false;
-  for (let i = entries.length - 1; i >= 0; i--) {
-    // images 盲区补丁：先处理图位（数组不走 capEntryBytes 的字符串字段扫描）
-    const cappedImages = capImagesBytes(entries[i]!);
-    const capped = capEntryBytes(cappedImages.entry, maxEntryBytes);
+  for (let i = cappedList.length - 1; i >= 0; i--) {
+    const { cappedImages, capped } = cappedList[i]!;
     if (kept.length > 0 && used + capped.bytes > budgetBytes) break;
     kept.push(capped.entry);
     used += capped.bytes;
@@ -369,15 +420,17 @@ interface ChannelBudgetOpts {
  * 通道被裁（条数或字节）→ channels.truncated = true（additive 标记，缺省
  * = 未截断全量——小会话零截断零携带）。主实例不分组（主轴 entries 即其历史）。
  */
-function dtoInstances(
+async function dtoInstances(
   view: SessionStateView,
   merged: readonly EntryDto[],
   opts: ChannelBudgetOpts,
-): AgentInstanceDto[] | undefined {
+): Promise<AgentInstanceDto[] | undefined> {
   if (view.instances === undefined) return undefined;
   const nonMain = view.instances.filter((instance) => instance.kind !== "main");
   const share = nonMain.length > 0 ? Math.max(4096, Math.floor(opts.channelBudgetBytes / nonMain.length)) : 0;
-  return view.instances.map((instance) => {
+  // 各实例份额独立（share 预分配不交叉）→ 可并行；async 回调内含图片副本编码 await
+  return await Promise.all(
+    view.instances.map(async (instance) => {
     if (instance.kind === "main") {
       return instanceDto(instance, undefined, computeAnchorEntryId(merged, instance));
     }
@@ -396,7 +449,7 @@ function dtoInstances(
         channels[key] = [];
         continue;
       }
-      const bounded = byteTailNewest(countTail, remaining);
+      const bounded = await byteTailNewest(countTail, remaining);
       if (bounded.entries.length < countTail.length || bounded.shrunk) truncated = true;
       remaining -= bounded.usedBytes;
       channels[key] = bounded.entries;
@@ -407,7 +460,8 @@ function dtoInstances(
       hasAny ? (truncated ? { ...channels, truncated: true } : channels) : channels,
       computeAnchorEntryId(merged, instance),
     );
-  });
+    }),
+  );
 }
 
 /**
@@ -445,12 +499,12 @@ function instanceChannels(entries: readonly EntryDto[], instance: InstanceSnapsh
  * 游标不在实例时间轴内 / main 实例（主轴即其历史）→ 抛错（handler 转
  * connection.error）。
  */
-export function instanceChannelsPage(
+export async function instanceChannelsPage(
   view: SessionStateView,
   instanceId: string,
   beforeEntryId: string | undefined,
   limit: number,
-): { channels: InstanceChannelHistory; hasMore: boolean; nextCursor: string | null } {
+): Promise<{ channels: InstanceChannelHistory; hasMore: boolean; nextCursor: string | null }> {
   const instance = view.instances?.find((i) => i.instanceId === instanceId);
   if (instance === undefined) {
     throw new Error(`实例 ${instanceId} 不在会话实例清单`);
@@ -481,7 +535,7 @@ export function instanceChannelsPage(
     ? Math.min(Math.max(1, Math.floor(limit)), HISTORY_PAGE_MAX)
     : HISTORY_PAGE_DEFAULT;
   const countPage = earlier.length > size ? earlier.slice(earlier.length - size) : [...earlier];
-  const { entries: page } = byteTailNewest(countPage, SNAPSHOT_BUDGET_BYTES);
+  const { entries: page } = await byteTailNewest(countPage, SNAPSHOT_BUDGET_BYTES);
   const hasMore = earlier.length > page.length;
   const channels: InstanceChannelHistory = {};
   for (const [key, kind] of [

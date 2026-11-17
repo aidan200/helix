@@ -336,7 +336,7 @@ export interface ContextHelpers {
   rawSender(ws: ServerWebSocket<ConnState>): FrameSender;
   sendNow(sender: FrameSender, frame: EventEnvelope): void;
   sessionStamp(view: SessionStateView): { model: string; agentState: AgentStateDto };
-  snapshotFrame(view: SessionStateView, model: string, agentState: AgentStateDto): SessionSnapshotEvent;
+  snapshotFrame(view: SessionStateView, model: string, agentState: AgentStateDto): Promise<SessionSnapshotEvent>;
 }
 
 /** kg 族服务面解析（kgContext 专用，code-review L 四处三元收敛）：直接

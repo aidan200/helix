@@ -65,13 +65,13 @@ function emitAssistantMessage(runner: ManualRunner, instanceId: string, text: st
 }
 
 /** 进程内快照 DTO（走真组装链：buildView → toSnapshotDto，与 WS 下发同源）。 */
-function snapshotDto(daemon: Daemon): SessionSnapshotDto {
+async function snapshotDto(daemon: Daemon): Promise<SessionSnapshotDto> {
   const view = daemon.session.getSnapshot();
-  return toSnapshotDto(view, view.model ?? "test/model", "idle");
+  return await toSnapshotDto(view, view.model ?? "test/model", "idle");
 }
 
-function instanceDtoOf(daemon: Daemon, instanceId: string): AgentInstanceDto | undefined {
-  return snapshotDto(daemon).instances?.find((i) => i.instanceId === instanceId);
+async function instanceDtoOf(daemon: Daemon, instanceId: string): Promise<AgentInstanceDto | undefined> {
+  return (await snapshotDto(daemon)).instances?.find((i) => i.instanceId === instanceId);
 }
 
 /** T10a：spawn 返回 agent-<唯一串>——捕获而非硬编码（status=rejected 时直接失败）。 */
@@ -91,9 +91,9 @@ function mainIdOf(daemon: Daemon): string {
 }
 
 /** 确定性断言：同一聚合连续 N 次组装，锚点逐实例同值。 */
-function expectDeterministicAnchor(daemon: Daemon, instanceId: string, expected: string | null): void {
+async function expectDeterministicAnchor(daemon: Daemon, instanceId: string, expected: string | null): Promise<void> {
   for (let i = 0; i < 3; i++) {
-    expect(instanceDtoOf(daemon, instanceId)?.anchorEntryId).toBe(expected);
+    expect((await instanceDtoOf(daemon, instanceId))?.anchorEntryId).toBe(expected);
   }
 }
 
@@ -187,12 +187,12 @@ describe("T2.1 锚点语义三分支（契约 v0.3 §1）", () => {
     const rig = await makeRig();
     const agentId = await spawnAgent(rig, "流首任务");
 
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBeNull();
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBeNull();
     // 规则③：主实例不携带（undefined，键不存在）
-    const main = instanceDtoOf(rig.daemon, mainIdOf(rig.daemon));
+    const main = await instanceDtoOf(rig.daemon, mainIdOf(rig.daemon));
     expect(main).toBeDefined();
     expect("anchorEntryId" in main!).toBe(false);
-    expectDeterministicAnchor(rig.daemon, agentId, null);
+    await expectDeterministicAnchor(rig.daemon, agentId, null);
   });
 
   test("主实例消息后 spawn → 锚 = spawn 前最后一条 main entry id；主线继续追加锚不变（规则② spawn 时值）", async () => {
@@ -200,11 +200,11 @@ describe("T2.1 锚点语义三分支（契约 v0.3 §1）", () => {
     await rig.daemon.chat.sendMessage("消息一"); // e1(user) + e2(assistant)
 
     const agentId = await spawnAgent(rig, "锚点任务");
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe("e2");
 
     // 稳定域：spawn 后主线继续追加（e3/e4），无 Entry 实例锚保持 spawn 时值
     await rig.daemon.chat.sendMessage("消息二");
-    expectDeterministicAnchor(rig.daemon, agentId, "e2");
+    await expectDeterministicAnchor(rig.daemon, agentId, "e2");
   });
 
   test("实例首 Entry 前有 compaction → 锚 = compaction id（规则①）；首 Entry 前锚保持 spawn 时值", async () => {
@@ -214,18 +214,18 @@ describe("T2.1 锚点语义三分支（契约 v0.3 §1）", () => {
     ]);
     await rig.daemon.chat.sendMessage("消息一"); // e1 + e2
     const agentId = await spawnAgent(rig, "compaction 前锚点任务");
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe("e2");
 
     // 主线第二轮 + turn 边界 compaction（e3/e4 + compaction entry）
     await rig.daemon.chat.sendMessage("消息二");
     // 规则②：实例尚无 Entry——锚保持 spawn 时值，不按当前尾部（compaction）重算
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe("e2");
 
     // 实例产出首 Entry → 规则①接管：首 Entry 前最后一条 main/compaction = compaction
     emitAssistantMessage(rig.runner, agentId, "SubAgent 结论");
-    const compactionId = snapshotDto(rig.daemon).entries.find((e) => e.kind === "compaction")?.id;
+    const compactionId = (await snapshotDto(rig.daemon)).entries.find((e) => e.kind === "compaction")?.id;
     expect(compactionId).toBeDefined();
-    expectDeterministicAnchor(rig.daemon, agentId, compactionId!);
+    await expectDeterministicAnchor(rig.daemon, agentId, compactionId!);
   });
 
   test("实例产 Entry 后锚 = 首 Entry 前最后 main entry；后续主线追加不影响（[0, firstIdx) 稳定域）", async () => {
@@ -233,11 +233,11 @@ describe("T2.1 锚点语义三分支（契约 v0.3 §1）", () => {
     await rig.daemon.chat.sendMessage("消息一"); // e1 + e2
     const agentId = await spawnAgent(rig, "稳定域任务");
     emitAssistantMessage(rig.runner, agentId, "SubAgent 首条结论");
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe("e2");
 
     // 首 Entry 后 append 的 main entry 不进 [0, firstIdx) → 锚不变
     await rig.daemon.chat.sendMessage("消息二"); // e3 + e4
-    expectDeterministicAnchor(rig.daemon, agentId, "e2");
+    await expectDeterministicAnchor(rig.daemon, agentId, "e2");
   });
 });
 
@@ -261,7 +261,7 @@ describe("T2.1 agent.spawned 增量帧锚点（真实 WS 连接）", () => {
       const spawnedNull = await c1.expect("agent.spawned");
       expect(spawnedNull.instanceId).toBe(agentId1);
       expect(spawnedNull.payload["anchorEntryId"]).toBeNull();
-      expect(instanceDtoOf(rig.daemon, agentId1)?.anchorEntryId).toBeNull(); // 帧 ↔ 快照同值
+      expect((await instanceDtoOf(rig.daemon, agentId1))?.anchorEntryId).toBeNull(); // 帧 ↔ 快照同值
     } finally {
       await c1.close();
     }
@@ -275,7 +275,7 @@ describe("T2.1 agent.spawned 增量帧锚点（真实 WS 连接）", () => {
       const spawned = await c2.expect("agent.spawned");
       expect(spawned.instanceId).toBe(agentId2);
       expect(spawned.payload["anchorEntryId"]).toBe("e2");
-      expect(instanceDtoOf(rig.daemon, agentId2)?.anchorEntryId).toBe("e2"); // 帧 ↔ 快照同值
+      expect((await instanceDtoOf(rig.daemon, agentId2))?.anchorEntryId).toBe("e2"); // 帧 ↔ 快照同值
 
       // ③ WS 快照面下发：重连握手快照 instances 携带同值锚
       emitAssistantMessage(rig.runner, agentId2, "WS 实例结论");
@@ -314,7 +314,7 @@ describe("T6 spawn 锚扫描面含 tool 调用记录（实时路径 = 快照路�
 
     const agentId = await spawnAgent(rig, "工具执行窗口内 spawn");
     // 锚 = agent_spawn 工具调用自身 entry id（快照路径同语义）；修复前 = e1（用户消息）
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe(toolCallId);
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe(toolCallId);
     await run; // turn 收尾（assistant e2）
   }, 10000);
 
@@ -325,10 +325,10 @@ describe("T6 spawn 锚扫描面含 tool 调用记录（实时路径 = 快照路�
     await rig.daemon.chat.sendMessage("消息一"); // e1(user) + [tc-1 tool] + assistant（id 预分配跳号）
     // 合并流按时间升序：tool 记录插在 user/assistant 之间，最后 main 锚仍是
     // 主轴尾 entry（与修复前一致——从快照主轴取期望，不硬编码跳号后 id）
-    const tailMainId = snapshotDto(rig.daemon).entries.at(-1)?.id;
+    const tailMainId = (await snapshotDto(rig.daemon)).entries.at(-1)?.id;
     expect(tailMainId).toBeDefined();
     const agentId = await spawnAgent(rig, "tool 完成后 spawn");
-    expect(instanceDtoOf(rig.daemon, agentId)?.anchorEntryId).toBe(tailMainId!);
+    expect((await instanceDtoOf(rig.daemon, agentId))?.anchorEntryId).toBe(tailMainId!);
   });
 });
 
@@ -341,7 +341,7 @@ describe("T2.1 恢复重放锚点（真 SQLite tmp 重启）", () => {
     await rig1.daemon.chat.sendMessage("消息一"); // e1 + e2
     const agentId = await spawnAgent(rig1, "恢复锚点任务");
     emitAssistantMessage(rig1.runner, agentId, "恢复前结论");
-    const before = instanceDtoOf(rig1.daemon, agentId)?.anchorEntryId;
+    const before = (await instanceDtoOf(rig1.daemon, agentId))?.anchorEntryId;
     expect(before).toBe("e2");
     await rig1.daemon.shutdown();
 
@@ -351,12 +351,12 @@ describe("T2.1 恢复重放锚点（真 SQLite tmp 重启）", () => {
       await rig2.daemon.shutdown();
       rmSyncWindowsSafe(home);
     };
-    const after = instanceDtoOf(rig2.daemon, agentId);
+    const after = await instanceDtoOf(rig2.daemon, agentId);
     expect(after).toBeDefined();
     expect(after?.anchorEntryId).toBe(before); // 恢复重放与实时路径同锚
-    const main = instanceDtoOf(rig2.daemon, mainIdOf(rig2.daemon));
+    const main = await instanceDtoOf(rig2.daemon, mainIdOf(rig2.daemon));
     expect(main !== undefined && "anchorEntryId" in main).toBe(false);
-    expectDeterministicAnchor(rig2.daemon, agentId, before!);
+    await expectDeterministicAnchor(rig2.daemon, agentId, before!);
 
     // 锚点不持久化（E-AgentInstance 禁忌）：domain_events 的 agent.spawned 载荷
     // 不含 anchorEntryId（帧锚点走 adapter 层 enrichment，非领域事件载荷）
@@ -378,7 +378,7 @@ describe("T2.1 恢复重放锚点（真 SQLite tmp 重启）", () => {
     await rig1.daemon.chat.sendMessage("消息一"); // e1 + e2
     const agentId = await spawnAgent(rig1, "无 Entry 边界任务"); // 不产 Entry（挂起）
     // 实时路径规则②：锚 = spawn 时值 e2
-    expect(instanceDtoOf(rig1.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig1.daemon, agentId))?.anchorEntryId).toBe("e2");
     await rig1.daemon.shutdown();
 
     const rig2 = await makeRig([{ text: "恢复后回复" }], home);
@@ -386,21 +386,21 @@ describe("T2.1 恢复重放锚点（真 SQLite tmp 重启）", () => {
       await rig2.daemon.shutdown();
       rmSyncWindowsSafe(home);
     };
-    const restored = instanceDtoOf(rig2.daemon, agentId);
+    const restored = await instanceDtoOf(rig2.daemon, agentId);
     expect(restored).toBeDefined();
     expect(restored?.state).toBe("failed"); // running → 重启收口（AD-10）
     // 恢复后主线继续产出（closure 注入 + 新一轮 user/assistant），时间轴尾部
     // 远离 spawn 点——新旧行为可区分（旧 = 尾部推导钉窗底，随快照重算；
     // 新 = createdAt 截断推导重建 spawn 时值，稳定）
     await rig2.daemon.chat.sendMessage("消息二");
-    const entries = snapshotDto(rig2.daemon).entries;
+    const entries = (await snapshotDto(rig2.daemon)).entries;
     const tailMainId = entries[entries.length - 1]?.id;
     expect(tailMainId).toBeDefined();
     expect(tailMainId).not.toBe("e2"); // 场景前提：尾部 ≠ spawn 时值（判据有效）
     // createdAt 截断：重启后条目（closure 注入/新轮）均在实例 createdAt 之后被
     // 排除，锚重建为 spawn 时值 e2——与实时一致；锚出尾窗后卡片不渲染（分页
     // 语义），而非钉窗底
-    expect(instanceDtoOf(rig2.daemon, agentId)?.anchorEntryId).toBe("e2");
+    expect((await instanceDtoOf(rig2.daemon, agentId))?.anchorEntryId).toBe("e2");
   }, 20000);
 });
 
