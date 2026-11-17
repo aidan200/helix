@@ -320,3 +320,48 @@ describe("批 III：思考控制方言 thinkingFormat", () => {
     expect(service.listView().map((v) => v.thinkingFormat)).toEqual(["auto", "auto"]);
   });
 });
+
+describe("vision 批：图片输入能力位全链（校验/存档/投影）", () => {
+  test("set：vision boolean 校验存档 + registry 同步；listView 投影缺省归一 false", async () => {
+    const { service, config, registered } = makeService();
+    const ok = await service.set({
+      ...VALID_INPUT,
+      models: [
+        { id: "hy4", contextWindow: 256_000, vision: true },
+        { id: "hy4-text", contextWindow: 128_000 },
+      ],
+    });
+    expect(ok).toEqual({ ok: true });
+    // KV 存档形态：vision 按行保留（旧行缺席）
+    const stored = JSON.parse(config.store.get(CUSTOM_PROVIDERS_KEY)!)[0] as CustomProviderDef;
+    expect(stored.models[0]).toMatchObject({ id: "hy4", vision: true });
+    expect(stored.models[1]).toMatchObject({ id: "hy4-text" });
+    expect("vision" in stored.models[1]!).toBe(false);
+    // registry 同步（daemon 内 def 透传）
+    expect(registered.get("volcengine-plan")?.models[0]).toMatchObject({ vision: true });
+    // listView 回执：归一恒有值（false = 缺省）
+    const view = service.listView()[0]!;
+    expect(view.models[0]).toMatchObject({ id: "hy4", vision: true });
+    expect(view.models[1]).toMatchObject({ id: "hy4-text", vision: false });
+  });
+
+  test("set：vision 非法类型拒绝（中文 error）", async () => {
+    const { service } = makeService();
+    const outcome = await service.set({
+      ...VALID_INPUT,
+      models: [{ id: "hy4", contextWindow: 256_000, vision: "yes" as unknown as boolean }],
+    });
+    expect(outline(outcome)).toBe('模型 "hy4" 的 vision 应为 boolean');
+  });
+
+  test("parseCustomProviders：KV 旧档 vision 字段防御保留（行级过滤只校验 id）", () => {
+    const defs = parseCustomProviders(
+      JSON.stringify([{ id: "gw", name: "GW", baseUrl: "https://gw.example/v3", models: [{ id: "hy4", vision: true, contextWindow: 256_000 }] }]),
+    );
+    expect(defs[0]!.models[0]).toMatchObject({ id: "hy4", vision: true });
+  });
+});
+
+function outline(outcome: { ok: boolean } & { error?: string }): string {
+  return outcome.ok ? "" : (outcome as { error: string }).error;
+}

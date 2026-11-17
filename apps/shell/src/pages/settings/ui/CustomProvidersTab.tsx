@@ -39,6 +39,7 @@ interface ModelRowForm {
   contextWindow: string;
   maxTokens: string;
   reasoning: boolean;
+  vision: boolean;
   inputPrice: string;
   outputPrice: string;
 }
@@ -49,6 +50,7 @@ const EMPTY_MODEL_ROW: ModelRowForm = {
   contextWindow: "",
   maxTokens: "",
   reasoning: false,
+  vision: false,
   inputPrice: "",
   outputPrice: "",
 };
@@ -94,6 +96,7 @@ function rowsOf(provider: ProviderView): ModelRowForm[] {
     contextWindow: String(m.contextWindow),
     maxTokens: String(m.maxTokens),
     reasoning: m.reasoning,
+    vision: m.vision,
     inputPrice: m.inputPrice === 0 ? "" : String(m.inputPrice),
     outputPrice: m.outputPrice === 0 ? "" : String(m.outputPrice),
   }));
@@ -229,6 +232,7 @@ const CustomProvidersTab = function CustomProvidersTab({ onGoAuth }: { onGoAuth?
         contextWindow: Number(r.contextWindow.trim()),
         ...(r.maxTokens.trim() !== "" ? { maxTokens: Number(r.maxTokens.trim()) } : {}),
         ...(r.reasoning ? { reasoning: true } : {}),
+        ...(r.vision ? { vision: true } : {}),
         ...(r.inputPrice.trim() !== "" ? { inputPrice: Number(r.inputPrice.trim()) } : {}),
         ...(r.outputPrice.trim() !== "" ? { outputPrice: Number(r.outputPrice.trim()) } : {}),
       })),
@@ -441,6 +445,7 @@ const CustomProvidersTab = function CustomProvidersTab({ onGoAuth }: { onGoAuth?
                   <span>{t("chat.settings.general.cprovCol_inputPrice")}</span>
                   <span>{t("chat.settings.general.cprovCol_outputPrice")}</span>
                   <span className="cprov-col-reasoning">{t("chat.settings.general.cprovCol_reasoning")}</span>
+                  <span className="cprov-col-reasoning">{t("chat.settings.general.cprovCol_vision")}</span>
                   <span className="cprov-col-del" />
                 </div>
                 <div className="cprov-tbl-rows">
@@ -513,6 +518,15 @@ const CustomProvidersTab = function CustomProvidersTab({ onGoAuth }: { onGoAuth?
                             aria-label={t("chat.settings.general.cprovField_reasoning")}
                             data-cprov-mrow-reasoning={i}
                             onChange={(e) => updateRow(i, { reasoning: e.target.checked })}
+                          />
+                        </span>
+                        <span className="cprov-col-reasoning">
+                          <input
+                            type="checkbox"
+                            checked={row.vision}
+                            aria-label={t("chat.settings.general.cprovField_vision")}
+                            data-cprov-mrow-vision={i}
+                            onChange={(e) => updateRow(i, { vision: e.target.checked })}
                           />
                         </span>
                         {form.modelRows.length > 1 && (

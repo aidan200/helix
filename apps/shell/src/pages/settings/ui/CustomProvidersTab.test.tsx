@@ -65,8 +65,8 @@ const PROVIDERS: ProviderView[] = [
     thinkingFormat: "deepseek",
     baseUrl: "https://ark.cn-beijing.volces.com/api/plan/v3",
     models: [
-      { id: "kimi-k3", name: "kimi-k3", contextWindow: 256_000, maxTokens: 16_384, reasoning: true, inputPrice: 0, outputPrice: 0 },
-      { id: "glm-5.3", name: "glm-5.3", contextWindow: 128_000, maxTokens: 16_384, reasoning: false, inputPrice: 0.6, outputPrice: 2.5 },
+      { id: "kimi-k3", name: "kimi-k3", contextWindow: 256_000, maxTokens: 16_384, reasoning: true, vision: false, inputPrice: 0, outputPrice: 0 },
+      { id: "glm-5.3", name: "glm-5.3", contextWindow: 128_000, maxTokens: 16_384, reasoning: false, vision: false, inputPrice: 0.6, outputPrice: 2.5 },
     ],
     hasApiKey: true,
     keyMasked: "····7f3a",
@@ -77,7 +77,7 @@ const PROVIDERS: ProviderView[] = [
     api: "anthropic-messages",
     thinkingFormat: "auto",
     baseUrl: "http://localhost:3000/v1",
-    models: [{ id: "gpt-x", name: "gpt-x", contextWindow: 128_000, maxTokens: 16_384, reasoning: false, inputPrice: 0, outputPrice: 0 }],
+    models: [{ id: "gpt-x", name: "gpt-x", contextWindow: 128_000, maxTokens: 16_384, reasoning: false, vision: false, inputPrice: 0, outputPrice: 0 }],
     hasApiKey: false,
   },
 ];
@@ -276,6 +276,49 @@ describe("三方平台 tab（三方平台批 II：结构化表单）", () => {
     act(() => feedList(PROVIDERS));
     fireEvent.click(container.querySelector("[data-cprov-verify=my-gateway]")!);
     expect(verifyProvider).toHaveBeenCalledWith("my-gateway");
+  });
+
+  it("vision 批：勾选「图片输入」→ 载荷 vision: true（未勾行缺省不带字段）；编辑回显勾选态", () => {
+    const { container } = ui();
+    act(() => feedList([]));
+    fireEvent.click(container.querySelector("[data-cprov-add]")!);
+    fill(container, "data-cprov-form-id", "iruidong");
+    fill(container, "data-cprov-form-baseurl", "https://gw.example/v1");
+    fill(container, "data-cprov-mrow-id=0", "hy4");
+    fill(container, "data-cprov-mrow-ctx=0", "256000");
+    // 第二行不勾 → 载荷不带 vision 字段（缺省 false）
+    fireEvent.click(container.querySelector("[data-cprov-mrow-add]")!);
+    fill(container, "data-cprov-mrow-id=1", "hy4-mini");
+    fill(container, "data-cprov-mrow-ctx=1", "128000");
+    fireEvent.click(container.querySelector('[data-cprov-mrow-vision="0"]')!);
+    fireEvent.click(container.querySelector("[data-cprov-form-save]")!);
+    expect(sendProviderSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        models: [
+          { id: "hy4", contextWindow: 256_000, vision: true },
+          { id: "hy4-mini", contextWindow: 128_000 },
+        ],
+      }),
+    );
+
+    // 编辑回显：daemon 回执 vision: true → 勾选态勾上
+    act(() =>
+      feedList([
+        {
+          id: "iruidong",
+          name: "iruidong",
+          api: "openai-completions",
+          thinkingFormat: "auto",
+          baseUrl: "https://gw.example/v1",
+          models: [
+            { id: "hy4", name: "hy4", contextWindow: 256_000, maxTokens: 16_384, reasoning: false, vision: true, inputPrice: 0, outputPrice: 0 },
+          ],
+          hasApiKey: false,
+        },
+      ]),
+    );
+    fireEvent.click(container.querySelector("[data-cprov-edit=iruidong]")!);
+    expect((container.querySelector('[data-cprov-mrow-vision="0"]')! as HTMLInputElement).checked).toBe(true);
   });
 });
 

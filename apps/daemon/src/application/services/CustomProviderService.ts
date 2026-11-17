@@ -107,6 +107,7 @@ export interface CustomProviderSetInput {
     contextWindow?: number;
     maxTokens?: number;
     reasoning?: boolean;
+    vision?: boolean;
     inputPrice?: number;
     outputPrice?: number;
   }[];
@@ -157,6 +158,7 @@ export class CustomProviderService {
           contextWindow: m.contextWindow ?? CUSTOM_MODEL_DEFAULT_CONTEXT_WINDOW,
           maxTokens: m.maxTokens ?? CUSTOM_MODEL_DEFAULT_MAX_TOKENS,
           reasoning: m.reasoning ?? false,
+          vision: m.vision ?? false,
           inputPrice: m.inputPrice ?? 0,
           outputPrice: m.outputPrice ?? 0,
         })),
@@ -227,6 +229,9 @@ export class CustomProviderService {
       if (m.reasoning !== undefined && typeof m.reasoning !== "boolean") {
         return { ok: false, error: `模型 "${mid}" 的 reasoning 应为 boolean` };
       }
+      if (m.vision !== undefined && typeof m.vision !== "boolean") {
+        return { ok: false, error: `模型 "${mid}" 的 vision 应为 boolean` };
+      }
       if (m.inputPrice !== undefined && (!Number.isFinite(m.inputPrice) || m.inputPrice < 0)) {
         return { ok: false, error: `模型 "${mid}" 的 inputPrice 应为非负数（美元/百万 token）` };
       }
@@ -239,6 +244,7 @@ export class CustomProviderService {
         contextWindow: m.contextWindow,
         ...(m.maxTokens !== undefined ? { maxTokens: m.maxTokens } : {}),
         ...(m.reasoning !== undefined ? { reasoning: m.reasoning } : {}),
+        ...(m.vision !== undefined ? { vision: m.vision } : {}),
         ...(m.inputPrice !== undefined ? { inputPrice: m.inputPrice } : {}),
         ...(m.outputPrice !== undefined ? { outputPrice: m.outputPrice } : {}),
       });

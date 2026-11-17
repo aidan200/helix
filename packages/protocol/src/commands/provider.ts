@@ -62,6 +62,9 @@ export interface ProviderModelDefPayload {
   maxTokens?: number;
   /** 是否推理模型（缺省 false——true 时思考档位面可用）。 */
   reasoning?: boolean;
+  /** 是否支持图片输入（视觉模型；缺省 false——true 时上行/工具结果图块进模型上下文，
+   * false 时 pi-ai 降级为占位符文本）。模型行级能力：同一平台可混配。 */
+  vision?: boolean;
   /** 输入价格（美元/百万 token；缺省 0 = 未知计费不显示）。 */
   inputPrice?: number;
   /** 输出价格（美元/百万 token；缺省 0 = 未知计费不显示）。 */

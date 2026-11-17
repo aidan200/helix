@@ -18,6 +18,8 @@ export interface ProviderModelView {
   contextWindow: number;
   maxTokens: number;
   reasoning: boolean;
+  /** 是否支持图片输入（视觉模型；daemon 归一恒有值，false = 缺省纯文本）。 */
+  vision: boolean;
   /** 输入价格（美元/百万 token；0 = 未知计费）。 */
   inputPrice: number;
   /** 输出价格（美元/百万 token；0 = 未知计费）。 */

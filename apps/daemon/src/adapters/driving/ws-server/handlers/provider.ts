@@ -56,7 +56,7 @@ export function handleProviderSet(ctx: ProviderCommandContext): void {
     return ctx.commandError(ctx.type, "command.invalid_payload", "payload.baseUrl 应为非空 string（兼容服务根）");
   }
   if (!Array.isArray(models) || models.length === 0) {
-    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.models 应为非空数组（模型清单行 {id,name?,contextWindow,maxTokens?,reasoning?,inputPrice?,outputPrice?}）");
+    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.models 应为非空数组（模型清单行 {id,name?,contextWindow,maxTokens?,reasoning?,vision?,inputPrice?,outputPrice?}）");
   }
   void ctx.provider.service
     .set({

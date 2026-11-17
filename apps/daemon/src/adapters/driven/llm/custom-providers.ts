@@ -52,7 +52,10 @@ function toModel(def: CustomProviderDef, api: CustomProviderApiStyle, m: CustomP
     provider: def.id,
     baseUrl: def.baseUrl,
     reasoning: m.reasoning ?? false,
-    input: ["text"],
+    // 视觉能力声明（vision 批）：模型行布尔位 → pi-ai Model.input 数组——
+    // pi-ai downgradeUnsupportedImages 按 input 含 image 门控图块上行（不含
+    // 时 image 块降级占位符）。缺省纯文本（旧配置/未知能力诚实归一）。
+    input: m.vision === true ? ["text", "image"] : ["text"],
     cost: { input: m.inputPrice ?? 0, output: m.outputPrice ?? 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: m.contextWindow ?? CUSTOM_MODEL_DEFAULT_CONTEXT_WINDOW,
     maxTokens: m.maxTokens ?? CUSTOM_MODEL_DEFAULT_MAX_TOKENS,

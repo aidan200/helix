@@ -219,3 +219,20 @@ describe("⑥ API 风格选流与价格映射（三方平台批 II）", () => {
     expect((legacyGw.getModels()[0]! as Model<"openai-completions">).compat?.thinkingFormat).toBeUndefined();
   });
 });
+
+describe("⑦ 视觉能力声明透传（vision 批）", () => {
+  test("vision: true → Model.input 含 image（pi-ai 图块门控放行）；缺省/false → 纯 text（图块降级占位符）", () => {
+    const gw = buildCustomProvider({
+      ...VOLCENGINE_DEF,
+      models: [
+        { id: "hy4", contextWindow: 256_000, vision: true },
+        { id: "hy4-mini", contextWindow: 128_000, vision: false },
+        { id: "hy4-text", contextWindow: 128_000 }, // 旧存储行（无字段）= 纯文本
+      ],
+    });
+    const [hy4, mini, text] = gw.getModels();
+    expect(hy4?.input).toEqual(["text", "image"]);
+    expect(mini?.input).toEqual(["text"]);
+    expect(text?.input).toEqual(["text"]);
+  });
+});

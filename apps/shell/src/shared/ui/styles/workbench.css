@@ -610,7 +610,7 @@
 }
 .cprov-row {
   display: grid; align-items: center; gap: 8px; padding: 0 10px;
-  grid-template-columns: minmax(110px, 1.5fr) minmax(76px, 1fr) 78px 74px 64px 64px 26px 22px;
+  grid-template-columns: minmax(110px, 1.5fr) minmax(76px, 1fr) 78px 74px 64px 64px 26px 26px 22px;
 }
 .cprov-tbl-head {
   position: sticky; top: 0; z-index: 1; height: 26px;

@@ -48,6 +48,9 @@ export interface CustomModelDef {
   readonly maxTokens?: number;
   /** 是否推理模型（缺省 false）。 */
   readonly reasoning?: boolean;
+  /** 是否支持图片输入（视觉模型；缺省 false——pi-ai 按此归一 Model.input，
+   * 影响图块门控：false 时上行/工具结果 image 块降级为占位符文本）。 */
+  readonly vision?: boolean;
   /** 输入价格（美元/百万 token；缺省 0 = 未知计费不显示）。 */
   readonly inputPrice?: number;
   /** 输出价格（美元/百万 token；缺省 0 = 未知计费不显示）。 */
