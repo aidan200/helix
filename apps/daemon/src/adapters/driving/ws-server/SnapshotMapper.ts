@@ -284,7 +284,7 @@ const ENTRY_TRUNCATE_MARKER = "…（快照体量超预算：本条内容已截�
  * 保底不挡业务）。 */
 const MAX_SINGLE_IMAGE_BYTES = 96 * 1024;
 const IMAGE_OMITTED_NOTE = (kb: number) =>
-  `[image omitted: ${kb}KB 超 wire 单图预算——原图在会话库，可让助手用 read 工具重新展示]`;
+  `[image omitted: ${kb}KB 超 wire 单图预算——原图保留在会话库历史]`;
 
 /** images 数组内超限 dataURL → 省略标记（同步、无损结构）；条目本就不携图或缺省
  * 形态零触碰（additive 缺省兼容）。 */

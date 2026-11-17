@@ -13,9 +13,12 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n";
 
 interface ImageStripProps {
-  /** base64 data URL 数组（协议 v0.10 images；空数组不渲染） */
+  /** base64 data URL 数组（协议 v0.10 images；空数组不渲染）；非 data:image 项按省略注记降级渲染 */
   images: readonly string[];
 }
+
+/** 图片项合法源判据（协议 v0.10 images 契约 = dataURL）。 */
+const DATA_IMAGE_RE = /^data:image\//i;
 
 const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
   const { t } = useI18n();
@@ -47,17 +50,26 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
   return (
     <>
       <div className="img-strip">
-        {images.map((src, i) => (
-          <button
-            key={i}
-            type="button"
-            className="img-thumb"
-            aria-label={t("chat.attach.enlarge")}
-            onClick={() => setEnlarged(i)}
-          >
-            <img src={src} alt={t("chat.attach.imageAlt", { n: i + 1 })} loading="lazy" />
-          </button>
-        ))}
+        {images.map((src, i) =>
+          // 协议契约 images 是 dataURL 数组；非 data:image 项 = 快照面 capImagesBytes
+          // 替换的省略注记（原图在会话库）——当 src 渲染只会破图问号，降级为
+          // 可读说明卡（title 携原文，可见可复制；无放大语义）。
+          DATA_IMAGE_RE.test(src) ? (
+            <button
+              key={i}
+              type="button"
+              className="img-thumb"
+              aria-label={t("chat.attach.enlarge")}
+              onClick={() => setEnlarged(i)}
+            >
+              <img src={src} alt={t("chat.attach.imageAlt", { n: i + 1 })} loading="lazy" />
+            </button>
+          ) : (
+            <span key={i} className="img-note" title={src}>
+              🖼 {src}
+            </span>
+          ),
+        )}
       </div>
       {current !== undefined && (
         <div

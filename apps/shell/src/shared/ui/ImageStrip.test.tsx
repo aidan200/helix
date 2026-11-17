@@ -73,4 +73,27 @@ describe("ImageStrip（T9 图片渲染共用件）", () => {
     const { container } = ui([]);
     expect(container.querySelector("img")).toBeNull();
   });
+
+  it("非 data:image 项（快照省略注记）渲染降级说明卡而非破图 img", () => {
+    const note = "[image omitted: 2304KB 超 wire 单图预算——原图在会话库，可让助手用 read 工具重新展示]";
+    const { container } = ui([note]);
+    // 不产生 img（src 非法只会破图问号）；降级卡可见可读（title 携原文）
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByTitle(note).textContent).toContain("image omitted");
+  });
+
+  it("混合数组：dataURL 正常缩略可放大，省略注记降级卡不可点开 lightbox", () => {
+    const note = "[image omitted: 512KB 超 wire 单图预算]";
+    ui([TINY_PNG, note]);
+    // dataURL 缩略正常
+    const img = screen.getByRole("img");
+    expect(img.getAttribute("src")).toBe(TINY_PNG);
+    // 降级卡是静态文本（非 button，无放大语义）
+    expect(screen.getByTitle(note).tagName).toBe("SPAN");
+    fireEvent.click(screen.getByTitle(note));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // 点 dataURL 缩略仍可放大（索引语义不受混合影响）
+    fireEvent.click(img.closest("button")!);
+    expect(screen.getByRole("dialog").querySelector("img")!.getAttribute("src")).toBe(TINY_PNG);
+  });
 });

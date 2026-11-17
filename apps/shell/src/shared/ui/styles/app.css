@@ -1093,6 +1093,15 @@ html.light .bubble code.inline { color: var(--accent); }
 
 /* ═══ T9 图片缩略图行 + lightbox（user 气泡 / 工具卡共用 ImageStrip）═══ */
 .img-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+/* 省略注记降级卡（快照面 capImagesBytes 替换项；md-img-fallback 同视觉）：
+   图位保结构、原文可读可复制（title），不产生破图 img */
+.img-strip .img-note {
+  display: inline-flex; align-items: baseline; max-width: 100%;
+  padding: 4px 8px; overflow-wrap: anywhere;
+  border: 1px dashed rgb(var(--edge-rgb) / 0.35); border-radius: 5px;
+  background: rgb(var(--void-rgb) / 0.3);
+  color: var(--text-muted); font-size: var(--text-cap);
+}
 .img-thumb {
   display: inline-flex; width: 64px; height: 64px; padding: 0; cursor: zoom-in;
   border: 1px solid rgb(var(--edge-rgb) / 0.2); border-radius: 6px; overflow: hidden;
