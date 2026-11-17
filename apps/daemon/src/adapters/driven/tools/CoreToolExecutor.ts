@@ -54,7 +54,7 @@ import { createImageGenTool, type ImageGenToolDeps } from "./imagegen/ImageGenTo
 import { createDisplayImageTool } from "./imagegen/DisplayImageTool";
 import { createAgentSpawnTool, createAgentSendTool, createAgentStatusTool, createAgentInspectTool, createAgentParkTool, createAgentResumeTool } from "./agent/AgentOrchestrationTools";
 import { type CoordToolDeps, createCoordClaimTool, createCoordQueryTool, createCoordReleaseTool } from "./coord/CoordTools";
-import { imagesOfContent } from "../../../application/services/images";
+import { imagesOfContent, displayImagesOfResult } from "../../../application/services/images";
 import type { KgQueryService } from "../../../application/services/kg/KgQueryService";
 import type { KnowledgeWriteOp, WriteResult } from "../../../domain/kg/types";
 import { wrapEnvForDiff, type EnvWriteHook } from "./TurnDiffEnvWrap";
@@ -427,14 +427,8 @@ export class CoreToolExecutor implements ToolExecutorPort {
     );
     // 图片显示工具批：display_image 无条件注册（markdown 本地路径图片在
     // 聊天窗渲染不了的补充通道——仅 main 声明，见 MainSessionProfile）。
-    // 图片治理总闸同源注入（与 browser/generate_image 同开关）。
-    tools.push(
-      createDisplayImageTool(
-        options.imageDownscaleEnabled !== undefined
-          ? { isDownscaleEnabled: options.imageDownscaleEnabled }
-          : undefined,
-      ),
-    );
+    // 无 deps 注入（展示面不 downscale、无体积上限）。
+    tools.push(createDisplayImageTool());
     if (options.kg !== undefined) {
       // kg 双工具（T3.3）：kg 只读面恒注册；kg-update 即时落账面仅在 write
       // 注入时注册（T2.2 write 转可选——编排主 agent 只读形态不注册写面）
@@ -641,9 +635,9 @@ export class CoreToolExecutor implements ToolExecutorPort {
         noopInvocation(request.toolCallId),
         contextOfSignal(request.signal),
       );
-      // 图片下行：工具结果 content 内的 image 块 → images data URL 数组
-      //（textOfResult 不动——文本拼接仍是纯文本 + (image) 占位）
-      const images = imagesOfContent(result.content);
+      // 图片下行（图片双面分离批）：uiImages（UI 专用通道，展示原图）优先，
+      // 缺席回落 content 提取（现状语义）——LLM 面不经此链（textOfResult 不动）
+      const images = displayImagesOfResult(result as { content?: unknown; uiImages?: readonly string[] });
       return {
         content: textOfResult(result),
         isError: false,

@@ -548,6 +548,8 @@ export function buildSessionRuntimeFactory(ctx: SessionRuntimeFactoryCtx): (mate
         material.toolCalls,
         ctx.restoreImageCount(),
         material.session.mainInstanceId,
+        0,
+        material.restoredImageCache,
       );
       if (anchors.length > 0) seed.push(...anchors);
     }

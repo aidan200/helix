@@ -102,6 +102,12 @@ export interface RuntimeMaterial {
   readonly usage?: UsageLedgerData;
   /** thinking 覆盖恢复值（thinking 批③跨冷恢复；回放末值，缺省 = 无覆盖）。 */
   readonly thinkingOverride?: string;
+  /**
+   * 恢复路径图片预热缓存（图片双面分离批）：键 = 原 data URL，值 = 降采样
+   * 副本——冷恢复重锚灌模型前的压缩面（DB images 已是 UI 原图）。doLoad
+   * 经 deps.prewarmImages 生成注入；新建路径（createFresh）恒缺省。
+   */
+  readonly restoredImageCache?: ReadonlyMap<string, { mimeType: string; data: string }>;
 }
 
 export interface SessionRegistryDeps {
@@ -113,6 +119,15 @@ export interface SessionRegistryDeps {
   readonly restore: (sessionId: string) => Promise<RestoredDomainState | undefined>;
   /** 会话运行时工厂（组合根：new ChatService/SessionProjection + 会话绑定引擎）。 */
   readonly buildRuntime: (material: RuntimeMaterial) => SessionRuntime;
+  /**
+   * 恢复路径图片降采样预热（图片双面分离批；组合根闭包 driven prewarm）：
+   * doLoad async 上下文调用，产物经 material.restoredImageCache 传给同步
+   * buildRuntime（装配链无 await 面——createFresh 同步防御路径不受波及）。
+   * 缺省 = 无预热（重锚走 >2MB 保底跳过路径）。
+   */
+  readonly prewarmImages?: (
+    toolCalls: readonly ToolCallRecordData[],
+  ) => Promise<ReadonlyMap<string, { mimeType: string; data: string }>>;
   /** list_changed 广播出海（容器接 EventStream）。 */
   readonly onListChanged: (change: SessionListChange) => void;
   /** U1 护栏：会话卸载回调（写集合 manifest 清理——unloadIdle/unloadAll/delete 三点统一触发）。 */
@@ -643,11 +658,15 @@ export class SessionRegistry implements SessionDirectoryPort {
     if (restored === undefined) throw new SessionNotFoundError(sessionId);
     // 调度器注册表/序号基线注入（幂等：已登记实例跳过重注册——卸载后重载场景）
     this.deps.scheduler.restoreInstances(restored.instances);
+    // 图片双面分离批：恢复路径重锚候选图预热降采样（async 面在此完成，
+    // buildRuntime 同步查缓存——压缩意图不因装配链同步而丢失）
+    const restoredImageCache = await this.deps.prewarmImages?.(restored.toolCalls);
     const runtime = this.deps.buildRuntime({
       session: restored.session,
       toolCalls: restored.toolCalls,
       usage: restored.usage,
       ...(restored.thinkingOverride !== undefined ? { thinkingOverride: restored.thinkingOverride } : {}),
+      ...(restoredImageCache !== undefined ? { restoredImageCache } : {}),
     });
     this.register(runtime);
     // 悬挂轮收口可见化（M）：恢复收口了 open turn（上次 daemon 未正常退出

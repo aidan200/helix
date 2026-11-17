@@ -111,21 +111,22 @@ describe("generate_image 工具", () => {
   });
 });
 
-// ── 生图产物豁免批：>2MB 原图落盘 + 对话内压缩副本 ──────────────
-// fixture 同 image-downscale.test.ts 策略：sharp 现场生成（2000×2000 噪声
-// PNG——不可压内容保证 >2MB；downscale 后 1536 JPEG q85 < 2MB）。
+// ── 图片双面分离批：全部落盘 + 全部过管线 + 双面分离 ──────────
+//（旧「豁免批」>2MB 阈值作废——用户裁决 2026-11-17：原图必落盘、
+// 产物必过管线（管线内小图直通）、UI 见原图 uiImages / LLM 见压缩版）
+// fixture 同 image-downscale.test.ts 策略：sharp 现场生成（不可压噪声）。
 
-let noisePngBig: Uint8Array; // >2MB（触发守卫）
+let noisePngBig: Uint8Array; // >2MB（2000×2000）
+let noisePngMid: Uint8Array; // 1600×1600（>200KB 且长边 >1536——旧缝隙场景：≤2MB 但可压）
 beforeAll(async () => {
   const sharp = (await import("sharp")).default;
   const { randomBytes } = await import("node:crypto");
-  const w = 2000;
-  const h = 2000;
-  // 真随机像素（不可压——PNG 无损编码后仍 >2MB，稳定触发体积守卫）
-  const raw = randomBytes(w * h * 3);
-  noisePngBig = new Uint8Array(
-    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer(),
-  );
+  const make = async (w: number, h: number) =>
+    new Uint8Array(
+      await sharp(randomBytes(w * h * 3), { raw: { width: w, height: h, channels: 3 } }).png().toBuffer(),
+    );
+  noisePngBig = await make(2000, 2000);
+  noisePngMid = await make(1600, 1600);
 });
 
 /** 产物 override：返回 >2MB 噪声 PNG。 */
@@ -135,7 +136,15 @@ const bigResult = async (): Promise<ImageGenResult> => ({
   images: [{ data: Buffer.from(noisePngBig).toString("base64"), mimeType: "image/png" }],
 });
 
-test("⑥ 体积守卫 + 落盘成功：原图写文件、对话内 image 块是压缩副本、text 含路径", async () => {
+const midResult = async (): Promise<ImageGenResult> => ({
+  provider: "openai",
+  model: "gpt-image-2",
+  images: [{ data: Buffer.from(noisePngMid).toString("base64"), mimeType: "image/png" }],
+});
+
+const uiImagesOf = (r: unknown): string[] => (r as { uiImages?: string[] } | undefined)?.uiImages ?? [];
+
+test("⑥ 大图：全部落盘 + 全部过管线——content 压缩版 / uiImages 原图 / 注记说明压缩", async () => {
   const persisted: { data: string; mimeType: string }[] = [];
   const result = await runTool({
     generate: bigResult,
@@ -148,15 +157,18 @@ test("⑥ 体积守卫 + 落盘成功：原图写文件、对话内 image 块是
   expect(persisted[0]!.mimeType).toBe("image/png");
   const text = (result.content[0] as { text: string }).text;
   expect(text).toContain("原图已存 /ws/.helix/generated-images/helix-gen-20261116-153000-abc123.png");
-  expect(text).toContain("对话内为压缩预览");
+  expect(text).toContain("压缩"); // 上下文要说明图片被压缩
   const imgBlock = result.content[1] as { type: string; mimeType: string };
   expect(imgBlock.type).toBe("image");
-  expect(imgBlock.mimeType).not.toBe("image/png"); // 副本已转码（jpeg）
+  expect(imgBlock.mimeType).not.toBe("image/png"); // LLM 面已是压缩副本（jpeg）
   const bytes = Buffer.from((result.content[1] as { data: string }).data, "base64");
   expect(bytes.byteLength).toBeLessThan(2 * 1024 * 1024);
+  // UI 面：uiImages = 原图（PNG 未转码）
+  expect(uiImagesOf(result)).toHaveLength(1);
+  expect(uiImagesOf(result)[0]).toBe(`data:image/png;base64,${Buffer.from(noisePngBig).toString("base64")}`);
 });
 
-test("⑦ 落盘缺席/失败 → 回退纯降采样注记（行为不炸，现状兼容）", async () => {
+test("⑦ 落盘缺席/失败 → 回退纯压缩注记（行为不炸；UI 仍原图）", async () => {
   const result = await runTool({
     generate: bigResult,
     persistOriginal: async () => {
@@ -164,11 +176,12 @@ test("⑦ 落盘缺席/失败 → 回退纯降采样注记（行为不炸，现�
     },
   }, { prompt: "大图" });
   const text = (result.content[0] as { text: string }).text;
-  expect(text).toContain("已降采样");
+  expect(text).toContain("压缩");
   expect(text).not.toContain("原图已存");
+  expect(uiImagesOf(result)).toHaveLength(1); // 落盘失败不影响 UI 原图
 });
 
-test("⑧ ≤2MB 产物：不落盘不压缩（原样 image 块，persistOriginal 零调用）", async () => {
+test("⑧ 小图（管线直通）：仍落盘原图，content 原样，不设 uiImages（避免重复）", async () => {
   let called = 0;
   const result = await runTool({
     generate: async () => ({
@@ -178,17 +191,37 @@ test("⑧ ≤2MB 产物：不落盘不压缩（原样 image 块，persistOrigina
     }),
     persistOriginal: async () => {
       called += 1;
-      return "/ws/x.png";
+      return "/ws/.helix/generated-images/helix-gen-small.png";
     },
   }, { prompt: "小图" });
-  expect(called).toBe(0);
+  expect(called).toBe(1); // 全部落盘：直通场景也归档
   const imgBlock = result.content[1] as { mimeType: string };
   expect(imgBlock.mimeType).toBe("image/png");
+  expect(uiImagesOf(result)).toHaveLength(0); // 直通：UI 提取 content 原图，不重复
   const text = (result.content[0] as { text: string }).text;
-  expect(text).not.toContain("降采样");
+  expect(text).toContain("原图已存 /ws/.helix/generated-images/helix-gen-small.png");
+  expect(text).not.toContain("压缩");
 });
 
-test("⑨ 总闸关 → 原图直通（不压缩不落盘——用户显式关闭治理）", async () => {
+test("⑩ 旧缝隙场景（≤2MB 但可压）：过管线压缩 + 双面分离（≤2MB 直通缝隙已封闭）", async () => {
+  let called = 0;
+  const result = await runTool({
+    generate: midResult,
+    persistOriginal: async () => {
+      called += 1;
+      return "/ws/.helix/generated-images/helix-gen-mid.png";
+    },
+  }, { prompt: "中图" });
+  expect(called).toBe(1); // 落盘
+  const imgBlock = result.content[1] as { mimeType: string };
+  expect(imgBlock.mimeType).not.toBe("image/png"); // LLM 面压缩副本
+  expect(uiImagesOf(result)).toHaveLength(1); // UI 面原图
+  expect(uiImagesOf(result)[0]).toContain("image/png;base64");
+  const text = (result.content[0] as { text: string }).text;
+  expect(text).toContain("压缩");
+});
+
+test("⑪ 总闸关 → 不压缩但原图仍落盘（归档与压缩两动作独立）", async () => {
   let called = 0;
   const result = await runTool({
     generate: bigResult,
@@ -198,8 +231,9 @@ test("⑨ 总闸关 → 原图直通（不压缩不落盘——用户显式关�
       return "/ws/x.png";
     },
   }, { prompt: "大图" });
-  expect(called).toBe(0);
+  expect(called).toBe(1); // 落盘不受总闸影响
   const imgBlock = result.content[1] as { mimeType: string; data: string };
   expect(imgBlock.mimeType).toBe("image/png");
   expect(Buffer.from(imgBlock.data, "base64").byteLength).toBeGreaterThan(2 * 1024 * 1024);
+  expect(uiImagesOf(result)).toHaveLength(0); // 未压缩：content 即原图，无需 uiImages
 });

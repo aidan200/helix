@@ -122,6 +122,24 @@ export function imagesOfContent(content: unknown): string[] {
   return out;
 }
 
+/**
+ * UI 展示通道提取（图片双面分离批，2026-11-17）：工具结果的「给用户看的图」
+ * 与「给模型看的图」（content image 块 → pi messages）分离。
+ *
+ * 规则：uiImages 显式存在（含空数组）→ 完全替代 content 提取（压缩场景
+ * 压缩版+原图不重复显示；空数组 = 工具诚实声明 UI 无图）；undefined →
+ * 回落 imagesOfContent（现状语义，read/browser 等工具零漂移）。
+ * 两个调用点（CoreToolExecutor / PiAgentEngineAdapter tool_execution_end）
+ * 同源用本函数——UI 面永不经 pi messages（LLM 零感知）。
+ */
+export function displayImagesOfResult(result: {
+  content?: unknown;
+  uiImages?: readonly string[];
+}): string[] {
+  if (result.uiImages !== undefined) return [...result.uiImages];
+  return imagesOfContent(result.content);
+}
+
 export { IMAGE_MIME_TYPES };
 
 // ── 图片魔数探测（jpg/png/gif/webp/bmp；多渠道生图批 v1 自 ReadTool 上移

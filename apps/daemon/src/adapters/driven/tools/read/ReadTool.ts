@@ -12,10 +12,11 @@ import { downscaleForContext } from "../../../../application/services/imageDowns
  * 与 pi read 的契约差异：文本输出带 cat -n 风格行号（`%6d\t%s`）——
  * 主动链行号供给（grep/read 供养 edit-lines 行锚），并与自写 edit 的 ③级
  * 「行号前缀剥离」互为防御（read 输出直接作 oldText 时 edit 可剥前缀重匹配）；
- * 图片超 MAX_IMAGE_BYTES（2MB，与 BrowserTools.readShot oversize 守卫同上限）
- * 回纯文本提示而非 image 块（防大图片一次性注入模型上下文）。
- * 其余契约同构：offset（1 起行号）/limit、截断上限与续读指针、图片文件
- * （jpg/png/gif/webp/bmp → image 内容块）、offset 越界报错文案。
+ * 图片默认过降采样管线（TR-315），original: true 跳过管线原图直读（
+ * 图片双面分离批——LLM 接口限制单图 ≤2MB，超限拒绝并说明；默认压缩
+ * 路径降后归限内不拒）。其余契约同构：offset（1 起行号）/limit、截断
+ * 上限与续读指针、图片文件（jpg/png/gif/webp/bmp → image 内容块）、
+ * offset 越界报错文案。
  */
 
 /** 截断上限（与 pi read 文档口径一致：2000 行 / 50KB）。 */
@@ -28,6 +29,12 @@ const readParameters = {
     path: { type: "string", description: "Path to the file to read (relative or absolute)" },
     offset: { type: "number", description: "Line number to start reading from (1-indexed)" },
     limit: { type: "number", description: "Maximum number of lines to read" },
+    original: {
+      type: "boolean",
+      description:
+        "Read the image at ORIGINAL quality without downscaling (default: compressed for context economy). " +
+        "Hard limit: 2MB per image — LLM API rejects larger uploads (downscaled default has no such limit).",
+    },
   },
   required: ["path"],
   additionalProperties: false,
@@ -51,7 +58,12 @@ export function createReadTool(
       `Text output is truncated to ${MAX_LINES} lines or ${MAX_BYTES / 1024}KB (whichever is hit first). Use offset/limit for large files.`,
     parameters: readParameters as any,
     async execute(_toolCallId, params, _onUpdate, { env }, _invocation, context): Promise<AgentToolResult<any>> {
-      const { path: filePath, offset, limit } = params as { path: string; offset?: number; limit?: number };
+      const { path: filePath, offset, limit, original } = params as {
+        path: string;
+        offset?: number;
+        limit?: number;
+        original?: boolean;
+      };
       const absoluteResult = await env.absolutePath(filePath, context);
       if (!absoluteResult.ok) throw absoluteResult.error;
       const bytesResult = await env.readBinaryFile(absoluteResult.value, context);
@@ -63,6 +75,31 @@ export function createReadTool(
       const bytes = bytesResult.value;
       const mimeType = detectImageMimeType(bytes);
       if (mimeType !== undefined) {
+        // 原图直读模式（图片双面分离批）：跳过降采样管线，原字节直进上下文
+        //——LLM 接口硬限制单图 ≤2MB，超限拒绝并说明（模型可改走默认压缩路径）。
+        if (original === true) {
+          if (bytes.byteLength > MAX_IMAGE_BYTES) {
+            const mb = (MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0);
+            return {
+              content: [
+                {
+                  type: "text",
+                  text:
+                    `Read image file [${mimeType}] — LLM 接口限制：单图上传上限 ${mb}MB（实际 ${(bytes.byteLength / 1024 / 1024).toFixed(1)}MB），` +
+                    "原图模式拒绝直读。改用默认压缩路径（不传 original）重读，或让用户经 display_image 查看。",
+                },
+              ],
+              details: undefined,
+            };
+          }
+          return {
+            content: [
+              { type: "text", text: `Read image file [${mimeType}]（原图模式直读——跳过降采样）` },
+              { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType },
+            ],
+            details: undefined,
+          };
+        }
         // 图片治理管线（图片治理批）：长边 >1536 / 带 alpha 大图 → 降采样转码
         //（JPEG/WebP q85，17× 压缩；GIF/小图/失败 → null 原图直通）。
         // 守卫顺序：先降采样再判 MAX_IMAGE_BYTES——极端大图缩后归限内不再拒

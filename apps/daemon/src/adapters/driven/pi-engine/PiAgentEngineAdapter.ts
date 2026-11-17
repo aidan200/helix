@@ -15,7 +15,7 @@ import { ApprovalGateHook, type ApprovalGatePausedInfo } from "./runtime/hooks/A
 import { buildModels, createStreamFn, explicitGetApiKey, resolveModel, resolveModelSlot, wrapStreamFnThinking } from "../llm";
 import { withNetworkRetry } from "../llm";
 import { stopReasonOf, errorMessageOf, textOfContent, textOfMessage, usageOf } from "./mappers/SessionMapper";
-import { imagesOfContent } from "../../../application/services/images";
+import { displayImagesOfResult } from "../../../application/services/images";
 
 /**
  * PiAgentEngineAdapter —— AgentEnginePort 的 pi 实现（防腐墙本体，§3.5）。
@@ -454,9 +454,12 @@ export class PiAgentEngineAdapter implements AgentEnginePort {
           args: event.args,
         });
       case "tool_execution_end": {
-        // 图片下行：工具结果 content 内 image 块 → images data URL
-        //（textOfResult 同源逻辑不动；模型在 pi 侧已直接收到 image 块）
-        const images = imagesOfContent((event.result as { content?: unknown } | undefined)?.content);
+        // 图片下行（图片双面分离批）：uiImages（UI 专用通道，展示原图）优先，
+        // 缺席回落 content 提取（现状语义）——模型在 pi 侧只见 content
+        //（uiImages 不进 pi messages）
+        const images = displayImagesOfResult(
+          (event.result as { content?: unknown; uiImages?: readonly string[] } | undefined) ?? {},
+        );
         return this.emitAll({
           type: "tool_execution_end",
           toolCallId: event.toolCallId,

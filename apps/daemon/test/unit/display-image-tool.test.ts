@@ -3,13 +3,15 @@ import { createDisplayImageTool } from "../../src/adapters/driven/tools/imagegen
 import type { ExecutionToolContext } from "../../src/adapters/driven/tools/vendor/pi-harness";
 
 /**
- * display_image 工具（图片显示工具批，2026-11-16）：向用户展示本地图片。
+ * display_image 工具：向用户展示本地图片（图片双面分离批重写，2026-11-17）。
  *
- * 事故现场（用户会话 4c4d3ebf）：assistant 输出 markdown 图片语法
- * `![alt](/本地绝对路径)`——聊天窗是 Web 渲染面，<img> 加载不了本地文件
- * 系统（404 破图）+ `file://` 链接点不开；用户「再写个图片显示工具」提议
- * 采纳：语义明确的展示通道（读文件 → downscaleForContext → image 内容块
- * → 聊天窗工具卡缩略图，read 图片分支同链路）。
+ * 新语义：展示不进对话上下文，只给用户看——
+ * - uiImages：原图 dataURL（UI 卡片渲染源，永不进 pi messages/LLM）
+ * - content：仅 text 标识（路径 + mime + 字节数）——模型知道展示了什么，
+ *   但看不到图片内容（省 token；模型无需复看自己没生成的文件）
+ *
+ * 迭代史：初版（图片显示工具批 2026-11-16）content 里放 image 块走 read
+ * 同链路（LLM+UI 同源）——双面分离批改为 UI 专用通道。
  */
 
 // 最小 PNG（1x1）魔数
@@ -40,31 +42,46 @@ async function runTool(params: Record<string, unknown>, env?: ReturnType<typeof 
   return await tool.execute("tc-1", params as never, () => {}, ctx as never, {} as never, {} as never);
 }
 
-function imgBlocksOf(result: Awaited<ReturnType<typeof runTool>>) {
-  return (result?.content ?? []).filter((b: { type?: string }) => b.type === "image") as {
-    type: "image";
-    data: string;
-    mimeType: string;
-  }[];
+function uiImagesOf(result: Awaited<ReturnType<typeof runTool>>) {
+  return (result as unknown as { uiImages?: string[] } | undefined)?.uiImages ?? [];
 }
 
-describe("display_image 工具（图片显示工具批）", () => {
-  test("单图：返回 image 内容块（base64 + mime）+ text 注记", async () => {
+function textBlocksOf(result: Awaited<ReturnType<typeof runTool>>) {
+  return (result?.content ?? []).filter((b: { type?: string }) => b.type === "text") as { text: string }[];
+}
+
+describe("display_image 工具（双面分离：展示不进上下文）", () => {
+  test("单图：uiImages 原图 + content 仅 text 标识（无 image 块）", async () => {
     const env = fakeEnv({ "shot.png": PNG_BYTES });
     const result = await runTool({ paths: ["shot.png"] }, env);
-    const imgs = imgBlocksOf(result);
-    expect(imgs).toHaveLength(1);
-    expect(imgs[0]!.mimeType).toBe("image/png");
-    expect(imgs[0]!.data.length).toBeGreaterThan(0);
-    const text = (result?.content ?? []).find((b: { type?: string }) => b.type === "text") as { text: string };
-    expect(text.text).toContain("已向用户展示");
-    expect(text.text).toContain("shot.png");
+    // UI 面：原图 dataURL 进 uiImages
+    const ui = uiImagesOf(result);
+    expect(ui).toHaveLength(1);
+    expect(ui[0]).toBe(`data:image/png;base64,${Buffer.from(PNG_BYTES).toString("base64")}`);
+    // LLM 面：content 无 image 块，仅 text 标识
+    expect((result?.content ?? []).some((b: { type?: string }) => b.type === "image")).toBe(false);
+    const text = textBlocksOf(result)[0]!.text;
+    expect(text).toContain("shot.png");
+    expect(text).toContain("image/png");
+    expect(text).toContain("不经模型上下文");
   });
 
-  test("多图：一次展示多张（image 块按序）", async () => {
+  test("多图：uiImages 按序全量 + 标识逐张列出", async () => {
     const env = fakeEnv({ "a.png": PNG_BYTES, "b.png": PNG_BYTES });
     const result = await runTool({ paths: ["a.png", "b.png"] }, env);
-    expect(imgBlocksOf(result)).toHaveLength(2);
+    expect(uiImagesOf(result)).toHaveLength(2);
+    const text = textBlocksOf(result)[0]!.text;
+    expect(text).toContain("a.png");
+    expect(text).toContain("b.png");
+    expect(text).toContain("2 张");
+  });
+
+  test("原图不降采样：大尺寸字节原样进 uiImages（展示质量优先）", async () => {
+    const big = new Uint8Array(300 * 1024).fill(0); // 300KB 填充——若走 downscale 会被转码改写
+    big.set(PNG_BYTES, 0); // 头部 PNG 魔数
+    const env = fakeEnv({ "big.png": big });
+    const result = await runTool({ paths: ["big.png"] }, env);
+    expect(uiImagesOf(result)[0]).toBe(`data:image/png;base64,${Buffer.from(big).toString("base64")}`);
   });
 
   test("非图片文件：明确报错不静默（教模型改用 read 看文本）", async () => {

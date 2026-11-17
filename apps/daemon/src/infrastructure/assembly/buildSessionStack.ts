@@ -1,3 +1,4 @@
+import { prewarmRestoreImages } from "../../adapters/driven/pi-engine/mappers/restoreImageMessages";
 import { reportDirNameOf } from "../report-dir-name";
 import type { SessionRepositoryPort } from "../../application/ports/outbound/SessionRepositoryPort";
 import type { EventPublisherPort } from "../../application/ports/outbound/EventPublisherPort";
@@ -1168,6 +1169,9 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
       coordination.onSessionGone(sid);
     },
     restore: (sessionId) => restoreService.restore(sessionId),
+    // 图片双面分离批：恢复路径候选图降采样预热（闭包 driven prewarm——
+    // registry application 层不 import driven，组合根接线）
+    prewarmImages: (toolCalls) => prewarmRestoreImages(toolCalls),
     // 会话运行时工厂（组合根唯一 new 面；M5 切片迁 assembly/sessionEngineFactory
     // ——Session + ChatService 族 + 投影绑定语义注释随切片迁移，行为不变）：
     // promoteDraft 晚绑闭包（registry 自引用，运行期才触发）与原 inline 同语义。

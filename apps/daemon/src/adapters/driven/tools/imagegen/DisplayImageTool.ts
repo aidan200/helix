@@ -1,36 +1,36 @@
 /**
- * DisplayImageTool —— display_image 图片显示工具（图片显示工具批，
- * 2026-11-16 用户提议采纳）。
+ * DisplayImageTool —— display_image 图片展示工具（图片双面分离批重写，
+ * 2026-11-17）。
  *
- * 事故现场（用户会话 4c4d3ebf「游戏UI分阶段设计与模型看图测试」）：
- * assistant 输出 markdown 图片语法 `![alt](/Users/本地绝对路径)` 与
- * `[点击打开](file://…)` 链接——聊天窗是 Web 渲染面，`<img src="/Users/…">`
- * 只会向应用 origin 发 404 请求（Chrome DOM 实测 naturalWidth=0 破图）、
- * `file://` 链接 WebView 安全面禁点。read 工具虽已支持图片下行（image
- * 内容块 → 聊天窗工具卡缩略图），但语义是「读」——模型需要「给用户看」时
- * 不可靠走这条路（更常直接输出 md 图片语法）。
+ * 语义：展示不进对话上下文，只给用户看——
+ * - uiImages（UI 专用通道）：原图 dataURL，聊天窗工具卡渲染；**永不进
+ *   pi messages/LLM 上下文**（displayImagesOfResult 提取面替代 content
+ *   提取——CoreToolExecutor/PiAgentEngineAdapter 两点接线）。
+ * - content（LLM 面）：仅 text 标识（路径 + mime + 字节数）——模型知道
+ *   展示了什么、在哪，但看不到图片内容（省 vision token；文件本就在
+ *   用户机器上，模型需要内容时用 read 读）。
  *
- * 本工具 = 语义明确的展示通道：paths（1-4 张）→ 读文件 →
- * detectImageMimeType 校验 → downscaleForContext（图片治理批 TR-315 同
- * 管线：1536 长边 JPEG/WebP q85，GIF/小图直通，失败直通）→ image 内容块
- * 返回（聊天窗工具卡缩略图已支持渲染 image 块）。文本面注记每张图的展示
- * 事实（尺寸/格式/压缩 note），模型与用户同屏可见。
+ * 原图不降采样、无体积上限（展示面无 LLM 接口约束——与 read 的 2MB
+ * 硬顶是两个面）；冷恢复后 wire 单图预算（96KB）可能把原图换成省略
+ * 说明卡（WKWebView 大帧保护），原图始终在磁盘路径上。
+ *
+ * 迭代史：初版（图片显示工具批 2026-11-16）image 块走 content（LLM+UI
+ * 同源，read 同链路 + downscale）——双面分离批改为 UI 专用通道。
  */
 import type {
   AgentHarnessTool,
   AgentToolResult,
   ExecutionToolContext,
 } from "../../../../adapters/driven/tools/vendor/pi-harness";
-import { MAX_IMAGE_BYTES, detectImageMimeType } from "../../../../application/services/images";
-import { downscaleForContext } from "../../../../application/services/imageDownscale";
+import { detectImageMimeType } from "../../../../application/services/images";
 
 /** 单次展示上限（与 chat 上行附件 ≤4 同口径）。 */
 const MAX_IMAGES = 4;
 
-export interface DisplayImageToolDeps {
-  /** 图片压缩总闸（image_config.downscaleEnabled，运行期即热）；缺省 = 启用。 */
-  readonly isDownscaleEnabled?: () => boolean;
-}
+/** UI 专用通道扩展（vendor AgentToolResult 无此字段——工具面本地声明）。 */
+type DisplayImageResult = AgentToolResult<undefined> & { uiImages?: string[] };
+
+const kb = (n: number): string => `${Math.round(n / 1024)}KB`;
 
 const displayParameters = {
   type: "object",
@@ -45,18 +45,17 @@ const displayParameters = {
   additionalProperties: false,
 } as const;
 
-export function createDisplayImageTool(
-  deps?: DisplayImageToolDeps,
-): AgentHarnessTool<ExecutionToolContext, any, undefined> {
+export function createDisplayImageTool(): AgentHarnessTool<ExecutionToolContext, any, undefined> {
   return {
     name: "display_image",
     label: "display_image",
     description:
-      "Display local image files directly in the chat window (reads → compresses → shows as image attachments visible to both you and the user). " +
+      "Display local image files directly in the chat window for the USER (images render in the tool card at original quality). " +
+      "The images are NOT sent to your context — you only receive path/format/size identifiers; use read if you need to see the image content yourself. " +
       "Use this whenever the user should SEE an image (design drafts, screenshots, generated exports, saved artifacts) — " +
       "markdown image syntax like ![alt](/local/path) does NOT render in the chat window, and file:// links are not clickable.",
     parameters: displayParameters as any,
-    async execute(_toolCallId, params, _onUpdate, { env }, _invocation, context): Promise<AgentToolResult<undefined>> {
+    async execute(_toolCallId, params, _onUpdate, { env }, _invocation, context): Promise<DisplayImageResult> {
       const { paths } = params as { paths?: string[] };
       if (!Array.isArray(paths) || paths.length === 0) {
         throw new Error("paths 必填（至少一张图片路径）");
@@ -64,8 +63,7 @@ export function createDisplayImageTool(
       if (paths.length > MAX_IMAGES) {
         throw new Error(`单次最多展示 ${MAX_IMAGES} 张（收到 ${paths.length} 张）——分多次调用`);
       }
-      const blocks: { type: "text"; text: string }[] = [];
-      const images: { type: "image"; data: string; mimeType: string }[] = [];
+      const uiImages: string[] = [];
       const notes: string[] = [];
       for (const raw of paths) {
         const absoluteResult = await env.absolutePath(raw, context);
@@ -81,32 +79,23 @@ export function createDisplayImageTool(
         if (mimeType === undefined) {
           throw new Error(`${raw} 不是图片文件（支持 jpg/png/gif/webp/bmp）——文本内容请用 read 读取`);
         }
-        // 图片治理管线（TR-315 同款 best-effort）：长边 >1536 降采样转码
-        let outBytes = bytes;
-        let outMime = mimeType;
-        let downscaleNote = "";
-        if (deps?.isDownscaleEnabled?.() ?? true) {
-          const outcome = await downscaleForContext(bytes, mimeType);
-          if (outcome !== null) {
-            outBytes = outcome.bytes;
-            outMime = outcome.mimeType;
-            downscaleNote = `（${outcome.note}）`;
-          }
-        }
-        if (outBytes.byteLength > MAX_IMAGE_BYTES) {
-          const mb = (MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0);
-          throw new Error(
-            `${raw} 压缩后仍超 ${mb}MB 上限（${outBytes.byteLength} 字节）——请先用 bash 压缩/裁剪再展示`,
-          );
-        }
-        images.push({ type: "image", data: Buffer.from(outBytes).toString("base64"), mimeType: outMime });
-        notes.push(`${raw} [${outMime}]${downscaleNote}`);
+        // 原图直进 UI 通道（不降采样——展示质量优先；体积无上限）
+        uiImages.push(`data:${mimeType};base64,${Buffer.from(bytes).toString("base64")}`);
+        notes.push(`${raw}（${mimeType}，${kb(bytes.byteLength)}）`);
       }
-      blocks.push({
-        type: "text",
-        text: `已向用户展示 ${images.length} 张图片：${notes.join("；")}。（图片随本工具结果直接显示在对话中。）`,
-      });
-      return { content: [...blocks, ...images], details: undefined };
+      return {
+        content: [
+          {
+            type: "text",
+            text:
+              `已向用户展示 ${uiImages.length} 张图片（不经模型上下文，模型仅见本标识；需要图片内容请用 read 读取）：` +
+              notes.join("；") +
+              "。",
+          },
+        ],
+        details: undefined,
+        uiImages,
+      };
     },
   };
 }

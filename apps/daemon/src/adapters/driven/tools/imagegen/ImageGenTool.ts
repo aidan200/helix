@@ -25,10 +25,13 @@ import { downscaleForContext } from "../../../../application/services/imageDowns
  * 同款）；工具读文件 + 魔数探测（jpg/png/gif/webp/bmp），单张 ≤2MB、
  * 至多 4 张（MAX_IMAGES_PER_MESSAGE 同值护栏——成本与上下文体积）。
  *
- * 产物体积守卫（生图产物豁免批）：>2MB（MAX_IMAGE_BYTES）且压缩总闸开 →
- * 原图先落盘（persistOriginal 注入——缺席回退纯压缩）+ downscaleForContext
- * 降采样替换对话内副本 + note 双注记（落盘路径 + 降采样事实）；压不动直通
- * 原样。原图质量不再因体积守卫受损（对话内是预览，终态在磁盘）。
+ * 产物三步治理（图片双面分离批，用户裁决 2026-11-17）：
+ * ① 原图无条件落盘（persistOriginal——归档与压缩两动作独立；缺席/失败
+ *   降注记不炸）；② 全部过 downscaleForContext 管线（管线内小图直通）；
+ * ③ 双面分离——content image 块 = 压缩副本（LLM 面），uiImages = 原图
+ *   （UI 专用通道，displayImagesOfResult 提取）；text 注记落盘路径 +
+ *   压缩事实（模型知道自己看的是压缩版、原图在哪）。压缩未发生（直通）
+ *   时不设 uiImages（content 即原图，UI 提取不重复）。
  */
 
 /** 工具注入面（薄壳：port 路由 + 压缩总闸；CoreToolExecutor 条件注册）。 */
@@ -40,9 +43,9 @@ export interface ImageGenToolDeps {
   /** 图片压缩总闸（image_config.downscaleEnabled，运行期即热；缺省 = 启用）。 */
   readonly isDownscaleEnabled?: () => boolean;
   /**
-   * 产物原图落盘（生图产物豁免批）：>2MB 且触发压缩时原图写文件，返回
-   * 落盘路径（text 注记给模型/用户——需要原图可直取，对话内展示压缩预览
-   * 不再是有损终态）。失败/缺席 → 回退纯降采样注记（行为不炸）。
+   * 产物原图落盘（双面分离批）：每张产物无条件写文件（归档语义——与压缩
+   * 总闸独立），返回落盘路径（text 注记——模型/用户可直取原图）。失败/
+   * 缺席 → 回退纯压缩注记（行为不炸）。
    */
   readonly persistOriginal?: (image: { data: string; mimeType: string }) => Promise<string>;
 }
@@ -104,6 +107,9 @@ async function loadReferenceImages(
   return out;
 }
 
+/** UI 专用通道扩展（vendor AgentToolResult 无此字段——工具面本地声明）。 */
+type ImageGenToolResult = AgentToolResult<undefined> & { uiImages?: string[] };
+
 export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<ExecutionToolContext, any, undefined> {
   return {
     name: "generate_image",
@@ -112,7 +118,7 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
       "生成或编辑图片（多渠道：openai gpt-image 系列 / google Nano Banana 系列；缺省按设置面默认渠道，未配置时自动取首个可用渠道）。" +
       "文生图传 prompt；图生图/编辑另传 images 参考图文件路径。生成结果直接以图片展示在对话中，不落盘——需要保存时按用户指定路径写文件。",
     parameters: generateParameters as any,
-    async execute(toolCallId, params, _onUpdate, { env }, _invocation, context): Promise<AgentToolResult<undefined>> {
+    async execute(toolCallId, params, _onUpdate, { env }, _invocation, context): Promise<ImageGenToolResult> {
       void toolCallId;
       const {
         prompt,
@@ -142,28 +148,31 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
         ...(model !== undefined && model.trim() !== "" ? { model: model.trim() } : {}),
         ...(channel !== undefined && channel.trim() !== "" ? { channel: channel.trim() } : {}),
       });
-      // 体积守卫：超限降采样（生图产物豁免批：先原图落盘再换压缩副本——
-      // 对话内是预览不是终态，text 注记落盘路径供直取原图）
+      // 三步治理（图片双面分离批）：① 无条件落盘 ② 全部过管线 ③ 双面分离
+      //（content = LLM 压缩副本；uiImages = UI 原图通道——压缩未发生时不设
+      // 避免重复；text 注记落盘路径 + 压缩事实，模型知道自己看的是压缩版）
       const notes: string[] = [];
+      const uiImages: string[] = [];
       const downscaled = await Promise.all(
         result.images.map(async (image) => {
-          const bytes = Buffer.from(image.data, "base64");
-          if (bytes.byteLength <= MAX_IMAGE_BYTES) return image;
+          const saved =
+            deps.persistOriginal === undefined
+              ? null
+              : await deps.persistOriginal(image).catch(() => null);
+          const bytes = new Uint8Array(Buffer.from(image.data, "base64"));
           if (deps.isDownscaleEnabled?.() ?? true) {
-            const outcome = await downscaleForContext(new Uint8Array(bytes), image.mimeType);
+            const outcome = await downscaleForContext(bytes, image.mimeType);
             if (outcome !== null) {
-              const saved =
-                deps.persistOriginal === undefined
-                  ? null
-                  : await deps.persistOriginal(image).catch(() => null);
+              uiImages.push(`data:${image.mimeType};base64,${image.data}`);
               notes.push(
-                saved !== null
-                  ? `产物超 ${(MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0)}MB：原图已存 ${saved}，对话内为压缩预览（${outcome.note}）`
-                  : `产物超 ${(MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0)}MB 已降采样（${outcome.note}）`,
+                (saved !== null ? `原图已存 ${saved}；` : "") +
+                  `模型上下文为压缩副本（${outcome.note}），用户界面显示原图`,
               );
               return { data: Buffer.from(outcome.bytes).toString("base64"), mimeType: outcome.mimeType };
             }
           }
+          // 管线直通（小图/总闸关/压不动）：content 即原图，不设 uiImages
+          if (saved !== null) notes.push(`原图已存 ${saved}`);
           return image;
         }),
       );
@@ -173,14 +182,15 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
       const text =
         `已生成 ${downscaled.length} 张图（渠道 ${result.provider} / 模型 ${result.model}` +
         `${aspectRatio !== undefined ? ` / 比例 ${aspectRatio}${ratioNote}` : ""}）。` +
-        "图片随本工具结果直接展示；需要保存到文件时按用户指定路径写入。" +
-        (notes.length > 0 ? ` ${notes.join("；")}。` : "");
+        "图片随本工具结果直接展示（用户界面为原图）；需要保存到文件时按用户指定路径写入。" +
+        (notes.filter((n) => n !== "").length > 0 ? ` ${notes.filter((n) => n !== "").join("；")}。` : "");
       return {
         content: [
           { type: "text", text },
           ...downscaled.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
         ],
         details: undefined,
+        ...(uiImages.length > 0 ? { uiImages } : {}),
       };
     },
   };
