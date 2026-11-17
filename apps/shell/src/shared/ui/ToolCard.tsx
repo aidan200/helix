@@ -64,6 +64,11 @@ const ToolCard = memo(function ToolCard({ entry }: { entry: ToolCallEntryDto }) 
         </span>
         {expandable && <span className="t-chev" />}
       </div>
+      {/* 图片双面分离批：工具结果附图默认显示（不随折叠——display_image 展示
+          通道原图 / generate_image 原图预览；用户第一眼即见） */}
+      {expandable && entry.images && entry.images.length > 0 && (
+        <ImageStrip images={entry.images} />
+      )}
       {expandable && (
         <div className="t-body">
           <div className="t-section">
@@ -74,8 +79,6 @@ const ToolCard = memo(function ToolCard({ entry }: { entry: ToolCallEntryDto }) 
             <div className="t-sec-label">{resultLabel}</div>
             <pre className="t-pre">{entry.result ?? ""}</pre>
           </div>
-          {/* T9 工具结果附图（v0.10 ToolCallEntryDto.images；browser 截图等） */}
-          {entry.images && entry.images.length > 0 && <ImageStrip images={entry.images} />}
         </div>
       )}
     </div>
