@@ -65,23 +65,41 @@ describe("MCP catalog 闭包群（mcpCatalogSurface，code-review M5）", () => 
     }
   });
 
-  test("onMcpDiscover：main-session 同步直改活跃 runtime setTools（读 effective 现值，晚绑 getter 注入面）", () => {
-    const applied: (readonly string[])[] = [];
+  test("onMcpDiscover：主 kind 同步直改仅同 kind 会话 setTools（跨 kind 不污染——mainAgent 绑定批回归钉）", () => {
+    const appliedMain: (readonly string[])[] = [];
+    const appliedGame: (readonly string[])[] = [];
     const surface = buildMcpCatalogSurface({
       mcpRegistry: undefined,
       effectiveToolsOf: (kind) => (kind === "main-session" ? ["read", "grep", "fs__read"] : []),
       hotRuntimes: () => [
-        { chatService: { setTools: (tools) => applied.push(tools) } },
-        { chatService: { setTools: (tools) => applied.push(tools) } },
+        { chatService: { setTools: (tools) => appliedMain.push(tools) }, mainAgent: undefined },
+        { chatService: { setTools: (tools) => appliedGame.push(tools) }, mainAgent: "main-game" },
       ],
       publishResourceChanged: () => undefined,
     });
     surface.onMcpDiscover("main-session", "fs", ["fs__read"]);
-    expect(applied).toEqual([
-      ["read", "grep", "fs__read"],
-      ["read", "grep", "fs__read"],
-    ]);
+    // 只有定格 main-session 的会话被直改；游戏会话不被跨 kind 污染
+    expect(appliedMain).toEqual([["read", "grep", "fs__read"]]);
+    expect(appliedGame).toEqual([]);
     expect(surface.materializedMcp.get("main-session")).toEqual(new Set(["fs__read"]));
+  });
+
+  test("onMcpDiscover：main-game 会话 discover → 同步直改自身 kind 会话（第二主 kind 快路径）", () => {
+    const appliedMain: (readonly string[])[] = [];
+    const appliedGame: (readonly string[])[] = [];
+    const surface = buildMcpCatalogSurface({
+      mcpRegistry: undefined,
+      effectiveToolsOf: (kind) => (kind === "main-game" ? ["read", "shadcn__discover"] : []),
+      hotRuntimes: () => [
+        { chatService: { setTools: (tools) => appliedMain.push(tools) }, mainAgent: undefined },
+        { chatService: { setTools: (tools) => appliedGame.push(tools) }, mainAgent: "main-game" },
+      ],
+      publishResourceChanged: () => undefined,
+    });
+    surface.onMcpDiscover("main-game", "shadcn", ["shadcn__discover"]);
+    expect(appliedGame).toEqual([["read", "shadcn__discover"]]);
+    expect(appliedMain).toEqual([]);
+    expect(surface.materializedMcp.get("main-game")).toEqual(new Set(["shadcn__discover"]));
   });
 
   test("catalog 静态回落：registry 缺席时 toolsCatalog/effectiveToolsCatalog = profile 静态声明面，mcpServersOf 恒空", () => {

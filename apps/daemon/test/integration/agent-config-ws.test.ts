@@ -456,6 +456,52 @@ describe("agent.config.set_enabled（v0.6 全局命令；四路径回执形态�
     }
   });
 
+  test("⑥⑦b main-game model set/clear：第二可编辑主 kind 写面放行（mainAgent 绑定批回归钉）", async () => {
+    const rig = await makeRig();
+    const client = new TestClient(rig.url);
+    try {
+      await client.open();
+      await helloHandshake(client, rig.token);
+
+      // 根因回归钉：normalizeSetEnabled 白名单漏 main-game 时，此处收 invalid_payload
+      // 而非 applied——写面放行即钉住白名单已含第二可编辑主 kind
+      client.send({
+        v: PROTOCOL_VERSION,
+        type: "agent.config.set_enabled",
+        payload: { profileKind: "main-game", resourceType: "model", name: ANY_MODEL, enabled: true },
+      });
+      const set = await client.expect("agent.config.set_enabled.result");
+      expect(set.payload).toEqual({ status: "applied" });
+      const changedSet = await client.expectAfter("agent.config.changed", client.frames.indexOf(set));
+      expect(changedSet.payload).toEqual({
+        profileKind: "main-game",
+        resourceType: "model",
+        name: ANY_MODEL,
+        enabled: true,
+      });
+      expect(rig.daemon.resource.modelSlot("main-game")).toBe(ANY_MODEL);
+
+      // kind 隔离：main-game 槽位不串扰 main-session
+      expect(rig.daemon.resource.modelSlot("main-session")).toBeUndefined();
+
+      // clear 槽位 + list 往返
+      client.send({
+        v: PROTOCOL_VERSION,
+        type: "agent.config.set_enabled",
+        payload: { profileKind: "main-game", resourceType: "model", name: "-", enabled: false },
+      });
+      const clear = await client.expectAfter("agent.config.set_enabled.result", client.frames.indexOf(changedSet));
+      expect(clear.payload).toEqual({ status: "applied" });
+      client.send({ v: PROTOCOL_VERSION, type: "agent.config.list", payload: { profileKind: "main-game" } });
+      const list = await client.expectAfter("agent.config.list.result", client.frames.length - 1);
+      expect((list.payload.profiles as ProfileBlock[])[0]!.model).toBeNull();
+      expect(rig.daemon.resource.modelSlot("main-game")).toBeUndefined();
+    } finally {
+      await client.close();
+      await rig.dispose();
+    }
+  });
+
   test("⑧ skill applied：已装技能启停 → applied + changed(resourceType=skill)", async () => {
     const rig = await makeRig();
     const client = new TestClient(rig.url);

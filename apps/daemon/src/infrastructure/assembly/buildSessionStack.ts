@@ -522,7 +522,12 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
   const mcpSurface = buildMcpCatalogSurface({
     mcpRegistry: deps.mcpRegistry,
     effectiveToolsOf: (kind) => resourceService.getEffectiveTools(kind),
-    hotRuntimes: () => registry.hotRuntimes(),
+    // mainAgent 绑定批：同步快路径 runtime 面带定格 mainAgent（onMcpDiscover
+    // 按归属 kind 过滤推同 kind 会话——跨 kind 直改会污染另一主 kind 会话）
+    hotRuntimes: () => registry.hotRuntimes().map((rt) => ({
+      chatService: rt.chatService,
+      mainAgent: rt.chatService.sessionView.mainAgent,
+    })),
     publishResourceChanged: (kind) => deps.publishResourceChanged(kind),
   });
   const resourceService = new ResourceService({
@@ -547,12 +552,14 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     publishResourceChanged: (kind) => deps.publishResourceChanged(kind),
   });
 
-  // ── builtin 技能差异行播种（TR-124：五 kind 全播）──
+  // ── builtin 技能差异行播种（TR-124：主 kind 全播——mainAgent 绑定批起
+  // 两主 kind + sub + 系统三 kind）──
   // builtin 默认开是全局缺省（与 user 源显式启用制分野）；运行时零特判
   // 不变：缺行才播 enabled=true、用户关过的行不覆盖、版本升级新增 builtin
   // 重启自动补播——开箱即用与显式启用制两全。
   await resourceService.seedBuiltinSkillDefaults([
     "main-session",
+    "main-game", // mainAgent 绑定批：第二主 kind 同播（memory-discipline 等 builtin 开箱即用）
     "subagent-worker",
     "orchestrator",
     "subagent-kg-writer",

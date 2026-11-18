@@ -36,7 +36,11 @@ export function wireMcpWarmup(deps: {
     if (status.state === "running" || status.state === "stopped") {
       // catch 兑底：shutdown 窗口的迟到刷新（关库后 status 事件才回流）
       // 静默降级——unhandled rejection 会击穿测试进程（mcp-ws ③ 实证）
+      // mainAgent 绑定批：两主 kind + sub + orchestrator 同刷（main-game
+      // 独立配置面，server 到位需刷新其装配缓存——漏刷 = 游戏会话工具
+      // 面滞后到下一 toggle）
       refreshAssembly("main-session").catch(() => {});
+      refreshAssembly("main-game").catch(() => {});
       refreshAssembly("subagent-worker").catch(() => {});
       refreshAssembly("orchestrator").catch(() => {});
     }

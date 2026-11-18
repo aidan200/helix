@@ -12,6 +12,7 @@
 import type { ProfileKind } from "../../application/ports/outbound/ResourceStatePort";
 import type { ResourceService } from "../../application/services/ResourceService";
 import type { SessionRegistry } from "../../application/services/SessionRegistry";
+import { resolveMainAgentKind } from "../../application/services/mainAgents";
 import type { McpRegistry } from "../../adapters/driven/mcp/McpRegistry";
 import { mcpDiscoverToolName } from "../../adapters/driven/mcp/mcp-tool";
 import { MainSessionProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainSessionProfile";
@@ -70,8 +71,15 @@ export interface McpCatalogSurfaceDeps {
    * onMcpDiscover 只在运行期 executor discover 时触发——装配窗口零调用）。
    */
   readonly effectiveToolsOf: (kind: ProfileKind) => readonly string[];
-  /** 活跃会话 runtime 读面（onMcpDiscover ②；SessionRegistry 构造后闭合，同上晚绑）。 */
-  readonly hotRuntimes: () => readonly { readonly chatService: { setTools(tools: readonly string[]): void } }[];
+  /** 活跃会话 runtime 读面（onMcpDiscover ②；SessionRegistry 构造后闭合，同上晚绑）。
+   *  mainAgent 绑定批：同步快路径按 runtime 定格 mainAgent 过滤（discover 归属
+   *  kind 的工具清单只推同 kind 会话——跨 kind 直改 = 污染另一主 kind 会话
+   *  的 executor，与 refreshAssembly 定格分组推送同构）。 */
+  readonly hotRuntimes: () => readonly {
+    readonly chatService: { setTools(tools: readonly string[]): void };
+    /** runtime 定格 mainAgent（sessionView.mainAgent 透传；缺省 = main-session）。 */
+    readonly mainAgent: string | undefined;
+  }[];
   /** resources.changed 发布面（onMcpDiscover ③ 异步刷新链）。 */
   readonly publishResourceChanged: PublishResourceChanged;
 }
@@ -110,11 +118,14 @@ export function buildMcpCatalogSurface(deps: McpCatalogSurfaceDeps): McpCatalogS
     const set = materializedMcp.get(kind) ?? new Set<string>();
     for (const name of namespacedNames) set.add(name);
     materializedMcp.set(kind, set);
-    if (kind === "main-session") {
+    if (kind === "main-session" || kind === "main-game") {
       // 同步最小路径：物化名已注册 executor（构造时全量 append）——按名
       // resolve + state.tools 直改；系统提示/快照对齐交给 ③ 异步链。
+      // mainAgent 绑定批：同步直改只推定格 kind 与 discover 归属 kind 一致的
+      // 会话 runtime（跨 kind 直改会污染另一主 kind 的 executor 工具清单）。
       const effective = deps.effectiveToolsOf(kind);
       for (const runtime of deps.hotRuntimes()) {
+        if (resolveMainAgentKind(runtime.mainAgent) !== kind) continue;
         runtime.chatService.setTools(effective);
       }
     }

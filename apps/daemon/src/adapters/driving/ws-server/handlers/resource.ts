@@ -70,8 +70,10 @@ function normalizeSetEnabled(ctx: ResourceCommandContext, payload: Record<string
       return undefined;
     }
     // 槽位型放行（校验后续通用段：resourceType/name/enabled 形状）
-  } else if (profileKind !== "main-session" && profileKind !== "subagent-worker") {
-    ctx.commandError(ctx.type, "command.invalid_payload", "payload.profileKind 应为 \"main-session\" | \"subagent-worker\" | \"orchestrator\" | \"subagent-kg-writer\" | \"subagent-code-reviewer\"");
+  } else if (profileKind !== "main-session" && profileKind !== "main-game" && profileKind !== "subagent-worker") {
+    // mainAgent 绑定批：main-game 第二可编辑主 kind（与 main-session 同构的
+    // 独立配置面）；漏于此处白名单 → agent 页改模型槽位即报 invalid_payload
+    ctx.commandError(ctx.type, "command.invalid_payload", "payload.profileKind 应为 \"main-session\" | \"main-game\" | \"subagent-worker\" | \"orchestrator\" | \"subagent-kg-writer\" | \"subagent-code-reviewer\"");
     return undefined;
   }
   if (resourceType !== "tool" && resourceType !== "skill" && resourceType !== "model" && resourceType !== "thinking" && resourceType !== "mcp-server") {
@@ -230,7 +232,7 @@ export function handleAgentBasePromptGet(ctx: ResourceCommandContext): void {
   const sender = ctx.ws.data.sender ?? ctx.rawSender();
   const kind = ctx.payload.profileKind;
   if (typeof kind !== "string" || !(BASE_PROMPT_KINDS as readonly string[]).includes(kind)) {
-    return ctx.commandError(ctx.type, "command.invalid_payload", `payload.profileKind 应为 "main-session" | "subagent-worker" | "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer"`);
+    return ctx.commandError(ctx.type, "command.invalid_payload", `payload.profileKind 应为 "main-session" | "main-game" | "subagent-worker" | "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer"`);
   }
   const basePrompt = ctx.basePrompts[kind];
   if (basePrompt === undefined) {
