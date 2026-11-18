@@ -41,13 +41,15 @@ describe("P1 T3 ① 注册表消费单点：resolveModeId / profileKindOf", () =
 describe("P1 T3 ⑤ 结构守护：建会话链字面量参数化（default 下行为不变的编译面钉子）", () => {
   const srcRoot = path.join(import.meta.dir, "..", "..", "src");
 
-  test("engineFor 槽位 kind 从 mode 解析（modelSlot/thinkingSlot 不再硬编码 main-session）", () => {
-    // M5 切片：engineFor 迁 assembly/sessionEngineFactory——结构钉子跟随锚面。
+  test("engineFor 槽位 kind 从定格 mainAgent 解析（modelSlot/thinkingSlot 不再硬编码 main-session）", () => {
+    // mainAgent 绑定批：槽位键解析源 = 会话定格 mainAgent kind
+    //（resolveMainAgentKind；default → main-session 行为零变化）。
     const factory = readFileSync(
       path.join(srcRoot, "infrastructure", "assembly", "sessionEngineFactory.ts"),
       "utf8",
     );
-    expect(factory).toContain("profileKindOf(mode)"); // 参数化取值点
+    expect(factory).toContain("modelSlot(mainAgentKind)"); // 参数化取值点
+    expect(factory).toContain("thinkingSlot(mainAgentKind)");
     expect(factory).not.toContain('modelSlot("main-session")'); // 字面量退役
     expect(factory).not.toContain('thinkingSlot("main-session")');
     // 装配主文件同样不得回退字面量（两锚面负命题）。
@@ -59,12 +61,12 @@ describe("P1 T3 ⑤ 结构守护：建会话链字面量参数化（default 下�
     expect(stack).not.toContain('thinkingSlot("main-session")');
   });
 
-  test("buildView 主实例 profileKind 从 mode 解析（SessionRegistry 字面量退役）", () => {
+  test("buildView 主实例 profileKind 从定格 mainAgent 解析（SessionRegistry 字面量退役）", () => {
     const registry = readFileSync(
       path.join(srcRoot, "application", "services", "SessionRegistry.ts"),
       "utf8",
     );
     expect(registry).not.toContain('profileKind: "main-session"');
-    expect(registry).toContain("profileKindOf(");
+    expect(registry).toContain("resolveMainAgentKind(");
   });
 });

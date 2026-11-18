@@ -22,10 +22,19 @@
  * 启停写面对系统 kind 仍拒（agent.config.read_only）。
  */
 /**
- * 资源配置 kind（五值；task-worker 已撤——任务派生 worker 回归
- * subagent-worker 同 kind 同配置面，dispatchProfileKindOf 缺省分流点）。
+ * 资源配置 kind（六值；task-worker 已撤——任务派生 worker 回归
+ * subagent-worker 同 kind 同配置面，dispatchProfileKindOf 缺省分流点；
+ * main-game = mainAgent 绑定批新增的第二主会话 kind——游戏开发向主会话，
+ * 与 main-session 同构的独立配置面：模型/思考档槽位、tool/skill/MCP
+ * 启停行各自独立，agent 页面互不串扰）。
  */
-export type ProfileKind = "main-session" | "subagent-worker" | "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer";
+export type ProfileKind =
+  | "main-session"
+  | "main-game"
+  | "subagent-worker"
+  | "orchestrator"
+  | "subagent-kg-writer"
+  | "subagent-code-reviewer";
 
 /**
  * 缺省 profile kind（spawn 无显式声明时的回落值，Q-6=A 单一通用 worker）。

@@ -16,6 +16,7 @@ import type {
 } from "../../domain/events/DomainEvent";
 import { Session } from "../../domain/session/Session";
 import { resolveModeId } from "./modes";
+import { resolveMainAgentKind } from "./mainAgents";
 import { AgentInstance, isMainInstanceId, type InstanceState } from "../../domain/agent/AgentInstance";
 // 投影收敛：账本重放基元单源 @helix/protocol projection
 import { applyCompaction, applyUsage, emptyUsageLedger, type UsageLedgerData } from "@helix/protocol";
@@ -122,7 +123,13 @@ export class RestoreService {
     if (!state) return undefined;
     // P1 T3：恢复侧 mode 归一（消费单点）——旧行无值/未知 → default，
     // 重建后 Session.mode 与建会话链同构恒为注册表成员 id（快照等价不断层）
-    const session = Session.restoreFrom({ ...state.session, mode: resolveModeId(state.session.mode) });
+    // mainAgent 绑定批：mainAgent 同构归一——旧行无值/未知 → main-session，
+    // 冷恢复沿用建会话时定格的主 agent 类型（引擎装配/槽位键随重建生效）
+    const session = Session.restoreFrom({
+      ...state.session,
+      mode: resolveModeId(state.session.mode),
+      mainAgent: resolveMainAgentKind(state.session.mainAgent),
+    });
     let collapsedTurn: { id: string } | undefined;
     if (session.openTurn) {
       collapsedTurn = { id: session.openTurn.id };

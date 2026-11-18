@@ -18,10 +18,10 @@
  */
 import { useEffect, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import { MODES } from "@helix/protocol";
+import { MAIN_AGENTS, MODES } from "@helix/protocol";
 import { useI18n } from "@/shared/i18n";
 import { useSession, type ConnState } from "@/entities/session/SessionContext";
-import { selectModeSlot } from "@/entities/session/model/consumers/agent-config";
+import { selectMainAgentSlot } from "@/entities/session/model/consumers/agent-config";
 import { selectActiveRunState } from "@/entities/session/model/topology";
 import { useWorkspace } from "@/entities/workspace/WorkspaceContext";
 import { cn } from "@/shared/lib/cn";
@@ -150,6 +150,83 @@ function ModeChip() {
   );
 }
 
+/** 主 agent 显示名（mainAgent 绑定批）：注册表内 kind → chat.mainAgent.<kind>
+ *  词条；未知 kind（wire 防御）原样透显。 */
+function mainAgentLabelOf(t: (key: string) => string, mainAgent: string): string {
+  return MAIN_AGENTS.some((a) => a.kind === mainAgent) ? t(`chat.mainAgent.${mainAgent}`) : mainAgent;
+}
+
+/** 主 agent chip（headerLeft 槽；mainAgent 绑定批，ModeChip 同构）：草稿态 =
+ *  选择器（下拉选项 = MAIN_AGENTS 注册表数据驱动；切换 = setDraftMainAgent
+ *  本地 action，reducer 内同步丢弃 draft model/thinking 暂存——零 daemon
+ *  交互，mainAgent 随首条 chat.send{draft:true, mainAgent} 上送）；已建会话
+ *  = 只读显示（快照/welcome 回带定格值；冷恢复沿用）。注册表回归单选项时同
+ *  ModeChip 降级只读。 */
+function MainAgentChip() {
+  const { t } = useI18n();
+  const { state, setDraftMainAgent } = useSession();
+  const [open, setOpen] = useState(false);
+  const isDraft = state.sessionId === null;
+  const label = mainAgentLabelOf(t, state.mainAgent);
+
+  // 点外关闭（ModeChip 同构：open 态才挂监听）
+  useDismissOnOutside(open, ".agent-chip-wrap", () => setOpen(false), { event: "pointerdown" });
+
+  if (!isDraft || (MAIN_AGENTS as readonly unknown[]).length === 1) {
+    // 已建会话 / 注册表单选项：只读显示
+    return (
+      <span className="hud-chip" data-agent-chip title={t("chat.header.mainAgentTitle")}>
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className="agent-chip-wrap">
+      <button
+        type="button"
+        className="hud-chip mode-chip"
+        data-agent-chip
+        title={t("chat.header.mainAgentTitle")}
+        aria-label={t("chat.header.mainAgentTitle")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {label}
+        <ChevronDown className="mb-chev" size={12} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          className="mode-chip-menu"
+          role="menu"
+          aria-label={t("chat.header.mainAgentTitle")}
+          data-agent-menu
+        >
+          {MAIN_AGENTS.map((a) => (
+            <button
+              key={a.kind}
+              type="button"
+              className={cn("mcm-item", a.kind === state.mainAgent && "sel")}
+              role="menuitemradio"
+              aria-checked={a.kind === state.mainAgent}
+              data-agent-item={a.kind}
+              onClick={() => {
+                setOpen(false); // 选中即关（mm/menu 先例）
+                setDraftMainAgent(a.kind);
+              }}
+            >
+              <span className="mcm-name">{mainAgentLabelOf(t, a.kind)}</span>
+              <span className="mcm-check">
+                <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
 /** basename（显示名；WorkspaceService.basenameOf 同式，前端展示面本地版）。 */
 function basenameOfRoot(root: string): string {
   const parts = root.split(/[/\\]/).filter((s) => s !== "");
@@ -203,6 +280,7 @@ export const TopBarInfo = function TopBarInfo() {
         {sessionTitle}
       </span>
       <ModeChip />
+      <MainAgentChip />
       <span className="hud-chip" data-home-chip>{t("chat.header.home")}</span>
       <WorkspaceChip />
     </>
@@ -235,7 +313,7 @@ export const TopBarActions = function TopBarActions({
   // 模型；三缀皆空才不显示。其余态维持现状（state.model 空不显示）。
   const isDraftReady =
     state.sessionId === null && state.view === "ready" && state.conn === "connected";
-  const draftSlotModel = isDraftReady ? selectModeSlot(topology, state.mode)?.model : undefined;
+  const draftSlotModel = isDraftReady ? selectMainAgentSlot(topology, state.mainAgent)?.model : undefined;
   const badgeModel = isDraftReady
     ? state.model || draftSlotModel || topology.modelConfig.defaultModel
     : state.model;

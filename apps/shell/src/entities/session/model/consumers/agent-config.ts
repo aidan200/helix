@@ -20,7 +20,7 @@
  * 纯函数纪律（AG-14）：无 React / 无 IO / 无 Date.now。
  */
 import type { EventEnvelope } from "@helix/protocol";
-import { DEFAULT_MODE_ID, MODES } from "@helix/protocol";
+import { DEFAULT_MAIN_AGENT, DEFAULT_MODE_ID, MAIN_AGENTS, MODES } from "@helix/protocol";
 import type { TopologyState } from "../state";
 
 /** 本块承接的帧事件 type（拓扑级注册面；dispatcher/frame.ts 消费）。 */
@@ -70,6 +70,21 @@ export function applyAgentConfigEvent(topo: TopologyState, frame: EventEnvelope)
  * 回落 default 模式槽位；slots 未拉取 / 该 kind 未列 → null（回退链继续
  * 向下至全局默认）。MODES 数据驱动（P2 增 staged/orchestrated 零改动）。
  */
+/** mainAgent 绑定批：主会话槽位读面——基准 = 会话定格 mainAgent kind
+ * （草稿态 = 本地所选；未知/缺省回落 main-session 条目）。slots 未拉取 /
+ * 该 kind 未列 → null（回退链继续向下至全局默认）。MAIN_AGENTS 数据驱动
+ *（注册表扩员零改动）。 */
+export function selectMainAgentSlot(
+  topo: TopologyState,
+  mainAgent: string,
+): { model: string | null; thinking: string | null } | null {
+  const spec = MAIN_AGENTS.find((a) => a.kind === mainAgent) ?? MAIN_AGENTS.find((a) => a.kind === DEFAULT_MAIN_AGENT);
+  if (spec === undefined) return null;
+  return topo.agentConfig.slots?.[spec.kind] ?? null;
+}
+
+/** @deprecated mainAgent 绑定批起由 selectMainAgentSlot 承载（mode 单值下
+ * 行为等价——default → main-session 槽位；保留过渡期消费面）。 */
 export function selectModeSlot(topo: TopologyState, mode: string): { model: string | null; thinking: string | null } | null {
   const spec = MODES.find((m) => m.id === mode) ?? MODES.find((m) => m.id === DEFAULT_MODE_ID);
   if (spec === undefined) return null;

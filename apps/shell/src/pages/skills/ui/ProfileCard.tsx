@@ -84,6 +84,7 @@ function useAgentModelSelectors({
 /** 列表条目名（左栏行 + 详情头共用；只读组由 kind 分派）。 */
 export function agentTitleOf(t: (key: string) => string, kind: AgentId): string {
   if (kind === "main-session") return t("agents.mainTitle");
+  if (kind === "main-game") return t("agents.gameTitle");
   if (kind === "subagent-worker") return t("agents.subTitle");
   if (kind === "orchestrator") return t("agents.orchestratorTitle");
   if (kind === "subagent-code-reviewer") return t("agents.reviewerTitle");

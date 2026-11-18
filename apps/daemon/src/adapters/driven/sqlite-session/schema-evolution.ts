@@ -62,6 +62,12 @@ export function ensureSchemaEvolved(db: Database): void {
   if (!hasColumn(db, "session_state", "mode")) {
     db.exec("ALTER TABLE session_state ADD COLUMN mode TEXT");
   }
+  // mainAgent 绑定批：session_state.main_agent（会话主 agent，建会话定格
+  // 的主实例 profileKind；可空无默认——旧行 NULL = main-session 语义，
+  // 读取侧恢复链归一，与 mode 同构）
+  if (!hasColumn(db, "session_state", "main_agent")) {
+    db.exec("ALTER TABLE session_state ADD COLUMN main_agent TEXT");
+  }
   // 修复批①：session_state.title（显式会话标题，createTitledSession 定格；
   // 可空无默认——旧行 NULL = 首条用户消息截断推导，与 mode 同构）
   if (!hasColumn(db, "session_state", "title")) {

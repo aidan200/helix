@@ -15,10 +15,15 @@ export const chat = {
     },
     header: {
       modeTitle: "Session mode (switchable only in draft)",
+      mainAgentTitle: "Main agent type (switchable only in draft, locked once session starts)",
       home: "~/.helix",
     },
     mode: {
       default: "Default mode",
+    },
+    mainAgent: {
+      "main-session": "General main session",
+      "main-game": "Game main session",
     },
     conn: {
       connected: "Connected",

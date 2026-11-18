@@ -9,6 +9,7 @@ export const agents = {
   agents: {
     title: "Agents",
     mainTitle: "Main session assistant",
+    gameTitle: "Game main session",
     subTitle: "SubAgent worker",
     // agent-roster batch: master-detail two groups + read-only system profiles
     groupEditable: "Configurable",

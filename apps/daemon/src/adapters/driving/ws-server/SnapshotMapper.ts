@@ -164,6 +164,9 @@ export async function toSnapshotDto(
     // P1 T3：会话模式定格值回带（快照携带才下发，additive——旧 daemon
     // 兼容；快照不携带 → 读侧按 default 兜底）
     ...(snapshot.mode !== undefined ? { mode: snapshot.mode } : {}),
+    // mainAgent 绑定批：会话主 agent 定格值回带（additive 同构——快照不
+    // 携带 → 读侧按 main-session 兜底）
+    ...(snapshot.mainAgent !== undefined ? { mainAgent: snapshot.mainAgent } : {}),
     model,
     agentState,
     revision: merged.length,

@@ -267,7 +267,12 @@ function feedList(mainOver: Partial<AgentConfigProfileBlock> = {}, subOver: Part
     channel: "agent",
     type: "agent.config.list.result",
     payload: {
-      profiles: [{ ...MAIN_BLOCK, ...mainOver }, { ...SUB_BLOCK, ...subOver }],
+      // mainAgent 绑定批：三可编辑块（main-game 空集形态——独立配置面零串扰的存在性锚）
+      profiles: [
+        { ...MAIN_BLOCK, ...mainOver },
+        { profileKind: "main-game", tools: [], skills: [] },
+        { ...SUB_BLOCK, ...subOver },
+      ],
       system: [ORCH_SYSTEM_BLOCK, KGW_BLOCK],
     },
   } as EventEnvelope);
@@ -337,7 +342,7 @@ describe("智能体页组件（M6 T4）", () => {
     expect(document.querySelector('[data-agent-group="system"]')!.textContent).toBe("系统派生");
     expect(
       [...document.querySelectorAll("[data-agent-row]")].map((r) => r.getAttribute("data-agent-row")),
-    ).toEqual(["main-session", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer", "steward"]);
+    ).toEqual(["main-session", "main-game", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer", "steward"]);
     const roRows = document.querySelectorAll('[data-ro="true"]');
     expect(roRows).toHaveLength(4); // 编排归位批：系统三块（orchestrator 归位 + 派生两块）+ 管家公民权批：常驻服务条目
     expect(roRows[0]!.querySelector("[data-ro-badge]")!.textContent).toBe("只读");

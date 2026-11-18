@@ -54,6 +54,14 @@ export class Session {
      * 消息截断推导）。
      */
     readonly title?: string,
+    /**
+     * 会话主 agent（mainAgent 绑定批）：建会话时定格的主实例 profileKind，
+     * 此后只读（与 mode 同构的锁定语义——无第二条写路径）。原始 string
+     * 透传携带（domain 不 import 协议常量）；缺省 = 旧快照/未选定（读侧
+     * 按 main-session 解析）。尾部追加（title 之后）：既有调用点位置参数
+     * 零错位——TR-175 坑型预防。
+     */
+    readonly mainAgent?: string,
   ) {}
 
   /**
@@ -63,9 +71,9 @@ export class Session {
    */
   private topic?: string;
 
-  static create(id?: string, at?: string, mode?: string, title?: string): Session {
+  static create(id?: string, at?: string, mode?: string, title?: string, mainAgent?: string): Session {
     // 缺省 now（非 epoch 0）：生产恒传 at/session，兑底误用时避免 createdAt=1970 落盘
-    return new Session(id ?? crypto.randomUUID(), at ?? new Date().toISOString(), newInstanceId(), mode, title);
+    return new Session(id ?? crypto.randomUUID(), at ?? new Date().toISOString(), newInstanceId(), mode, title, mainAgent);
   }
 
   // ── Entry 追加 ──────────────────────────────────────────────
@@ -389,6 +397,7 @@ export class Session {
       createdAt: this.createdAt,
       mainInstanceId: this.mainInstanceId,
       ...(this.mode !== undefined ? { mode: this.mode } : {}),
+      ...(this.mainAgent !== undefined ? { mainAgent: this.mainAgent } : {}),
       ...(this.title !== undefined ? { title: this.title } : {}),
       ...(this.topic !== undefined ? { topic: this.topic } : {}),
       entries: this.entryList(),
@@ -401,7 +410,7 @@ export class Session {
   static restoreFrom(snapshot: SessionSnapshot): Session {
     // 旧快照无 mainInstanceId（列前时代）→ legacy "main"（该会话历史行
     // instance_id="main" 不重写，主实例 id 保持 "main" 与历史数据自闭合）
-    const s = new Session(snapshot.sessionId, snapshot.createdAt, snapshot.mainInstanceId ?? LEGACY_MAIN_INSTANCE_ID, snapshot.mode, snapshot.title);
+    const s = new Session(snapshot.sessionId, snapshot.createdAt, snapshot.mainInstanceId ?? LEGACY_MAIN_INSTANCE_ID, snapshot.mode, snapshot.title, snapshot.mainAgent);
     for (const e of snapshot.entries) {
       // 旧版快照 entries 无 instanceId（列前时代）：兜底回填主实例（TR-AD-14
       // 同精神——fromRow/restore 对旧行数据前向兼容，回填该会话主实例 id）

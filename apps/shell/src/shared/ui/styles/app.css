@@ -113,6 +113,8 @@ button.stale-chip .hud-dot { width: 6px; height: 6px; }
    .app-header 是 blur 包含块，入内会丢毛玻璃采样（S1 布局契约），
    小菜单直接用 popover-fill 实底。 */
 .mode-chip-wrap { position: relative; display: inline-flex; }
+/* mainAgent 绑定批：主 agent chip 容器（ModeChip 同构定位语义） */
+.agent-chip-wrap { position: relative; display: inline-flex; }
 button.mode-chip {
   cursor: pointer; color: var(--text);
   background: transparent; font-family: inherit;

@@ -24,6 +24,13 @@ export interface ConnectionWelcomePayload {
    */
   mode?: string;
   /**
+   * 当前主 agent 面（mainAgent 绑定批，additive；changelog §17.44）：daemon
+   * 当前会话的定格主 agent（profileKind）——与 mode 同构的「当前会话」投影
+   *（草稿握手 = 草稿暂存值；已建会话握手 = 定格值回带）；缺省 = 未携带
+   *（旧 daemon 兼容，读侧按 "main-session" 兜底）。
+   */
+  mainAgent?: string;
+  /**
    * daemon 新鲜度自检（stale-indicator 批，additive；PROTOCOL-CHANGELOG.md
    * §17.15）：握手时 daemon 自报进程启动时刻与源码新鲜度——stale = true
    * 表示 daemon 源码 mtime 晚于进程启动（daemon 在跑旧代码，前端连接状态区

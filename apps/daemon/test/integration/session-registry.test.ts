@@ -483,6 +483,52 @@ describe("T2.2 ⑤ 后台会话续跑（切换后 turn 推进 + 事件落库）+
   }, 30000);
 });
 
+// ── mainAgent 绑定批：定格/回带/冷恢复沿用 ────────────────────
+
+describe("mainAgent 绑定批：draft 建会话定格 mainAgent → 快照回带 → 重启冷恢复沿用", () => {
+  test("startDraftSession(main-game) → session.mainAgent 定格 + getSessionView 回带 + 重启后恢复沿用", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "helix-main-agent-"));
+    const engines = new Map<string, FakeAgentEngine>();
+    const mkOptions = () => ({
+      home,
+      engine: (sessionId: string) => {
+        const engine = new FakeAgentEngine();
+        engines.set(sessionId, engine);
+        return engine;
+      },
+      skipConfig: true,
+      port: 0,
+      skipLock: false,
+      cliInput: new PassThrough(),
+      cliOutput: new PassThrough(),
+    });
+    try {
+      const d1 = await createTestDaemon(mkOptions());
+      // ① draft 建会话带 mainAgent=main-game → 定格
+      const { sessionId } = await d1.directory.startDraftSession("游戏会话首条", undefined, undefined, undefined, "main-game");
+      await until(() => engines.get(sessionId)!.events.some((e) => e.type === "agent_end"), 5000, "首轮完成");
+      const view = await d1.directory.getSessionView(sessionId);
+      expect(view.session.mainAgent).toBe("main-game"); // 定格值回带
+      // 缺省链行为零变化：不携带 → main-session（旧行为）
+      const { sessionId: legacy } = await d1.directory.startDraftSession("通用会话首条");
+      const legacyView = await d1.directory.getSessionView(legacy);
+      expect(legacyView.session.mainAgent).toBe("main-session");
+      await d1.shutdown();
+
+      // ② 重启冷恢复：main-game 会话沿用定格（RestoreService 归一——引擎装配/槽位键随 kind）
+      const d2 = await createTestDaemon(mkOptions());
+      const revived = await d2.directory.getSessionView(sessionId);
+      expect(revived.session.mainAgent).toBe("main-game"); // 冷恢复沿用（不回落 main-session）
+      // 主实例快照 profileKind = 定格 kind（装配面/trace 面同源）
+      const mainInstance = (revived.instances ?? []).find((i) => i.kind === "main");
+      expect(mainInstance?.profileKind).toBe("main-game");
+      await d2.shutdown();
+    } finally {
+      rmSyncWindowsSafe(home);
+    }
+  }, 25000);
+});
+
 // ── ⑥ 重启全量元数据 ─────────────────────────────────────────
 
 describe("T2.2 ⑥ 重启后全部会话元数据可见（restoreLatest 末位语义废弃）", () => {

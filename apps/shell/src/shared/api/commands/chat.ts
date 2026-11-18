@@ -7,7 +7,7 @@
  * 形状直引 @helix/protocol（AG-13）。
  */
 
-import { DEFAULT_MODE_ID, PROTOCOL_VERSION } from "@helix/protocol";
+import { DEFAULT_MAIN_AGENT, DEFAULT_MODE_ID, PROTOCOL_VERSION } from "@helix/protocol";
 import type {
   ChatAbortCommand,
   ChatSendCommand,
@@ -40,11 +40,14 @@ export function chatSendDraftCommand(
   model?: string,
   images?: readonly string[],
   mode?: string,
+  mainAgent?: string,
 ): ChatSendCommand {
   const payload: ChatSendCommand["payload"] = { text, draft: true };
   if (model !== undefined && model !== "") payload.model = model; // 空串 = 未选模型（不携带，帧噪音最小）
   if (images !== undefined) payload.images = images;
   if (mode !== undefined && mode !== DEFAULT_MODE_ID) payload.mode = mode;
+  // mainAgent 绑定批：草稿所选主 agent 随首条上送；缺省 kind 不带（协议缺省，减帧噪音）
+  if (mainAgent !== undefined && mainAgent !== DEFAULT_MAIN_AGENT) payload.mainAgent = mainAgent;
   return { v: PROTOCOL_VERSION, type: "chat.send", payload };
 }
 

@@ -43,6 +43,7 @@ import type { SubagentLauncher } from "../../adapters/driven/subagent/SubagentLa
 import { SUBAGENT_KG_WRITER_EXTRA_TOOLS, SubAgentKgWriterProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentKgWriterProfile";
 import { SubAgentCodeReviewerProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentCodeReviewerProfile";
 import { MainSessionProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainSessionProfile";
+import { MainGameProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainGameProfile";
 import { SubAgentProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentProfile";
 import { OrchestratorProfile } from "../../adapters/driven/pi-engine/runtime/profiles/OrchestratorProfile";
 import { ensureDevToken } from "../dev-token";
@@ -475,6 +476,8 @@ export function buildWsDriving(deps: WsDrivingDeps): WsDriving {
     // + 评审纪律后缀，均已在 profile 声明拼好；窄数据面注入，driving 不 import driven）
     basePrompts: {
       "main-session": MainSessionProfile.systemPrompt,
+      // mainAgent 绑定批：第二主 kind base prompt 读面（agent 页懒查询）
+      "main-game": MainGameProfile.systemPrompt,
       "subagent-worker": SubAgentProfile.systemPrompt,
       "orchestrator": OrchestratorProfile.systemPrompt,
       "subagent-kg-writer": SubAgentKgWriterProfile.systemPrompt,

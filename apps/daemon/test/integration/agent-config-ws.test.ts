@@ -52,9 +52,10 @@ describe("agent.config.list（v0.6 全局命令；点对点结果帧）", () => 
       expect(result.channel).toBe("agent");
       expect(result.sessionId).toBe(SYSTEM_SESSION_ID); // 全局命令：会话无关
       const profiles = result.payload.profiles as ProfileBlock[];
-      expect(profiles).toHaveLength(2); // profiles 双块（main/sub——task-worker 已撤，任务派生 worker 回归 chat 同 kind）
-      const [main, sub] = profiles;
+      expect(profiles).toHaveLength(3); // profiles 三块（main-session/main-game/subagent-worker——mainAgent 绑定批第二主 kind）
+      const [main, game, sub] = profiles;
       expect(main!.profileKind).toBe("main-session");
+      expect(game!.profileKind).toBe("main-game"); // mainAgent 绑定批：第二主 kind 块
       expect(main!.tools.map((t) => t.name)).toEqual(MAIN_TOOLS);
       expect(main!.tools.every((t) => t.enabled)).toBe(true); // 工具缺省无记录 = 全启用
       // tools 行 snippet 一句话说明（ToolPromptSnippets 注册表同源；M6 T4 补登）
@@ -227,9 +228,9 @@ describe("agent.config.list（v0.6 全局命令；点对点结果帧）", () => 
 
       client.send({ v: PROTOCOL_VERSION, type: "agent.config.list", payload: {} });
       const result = await client.expect("agent.config.list.result");
-      // profiles 双块（task-worker 已撤）：技能行仅 agent 受众（任务 SOP 不进 agent 卡——目录二分）
+      // profiles 三块（mainAgent 绑定批）：技能行仅 agent 受众（任务 SOP 不进 agent 卡——目录二分）
       const profiles = result.payload.profiles as ProfileBlock[];
-      expect(profiles).toHaveLength(2);
+      expect(profiles).toHaveLength(3);
       for (const p of profiles) {
         expect(p.skills.find((s) => s.name === "demo-review")).toBeUndefined();
         expect(p.skills.every((s) => s.audience === "agent")).toBe(true);

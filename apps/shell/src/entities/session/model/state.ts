@@ -31,7 +31,7 @@ import type {
   PendingAskDto,
   ProxyConfigStatePayload,
 } from "@helix/protocol";
-import { DEFAULT_MODE_ID, ZERO_USAGE as PROTOCOL_ZERO_USAGE } from "@helix/protocol";
+import { DEFAULT_MAIN_AGENT, DEFAULT_MODE_ID, ZERO_USAGE as PROTOCOL_ZERO_USAGE } from "@helix/protocol";
 
 /**
  * legacy 主实例 id 字面（"main"，T10 实例 ID 统一 T10c）：历史快照/事件中
@@ -628,6 +628,13 @@ export interface SessionState {
    * 结构不可能）。初始 DEFAULT_MODE_ID；new draft / 切换会话重建时重置。
    */
   mode: string;
+  /**
+   * 会话主 agent（mainAgent 绑定批；与 mode 同构的定格语义）：草稿态 =
+   * 本地所选（ui/set-draft-main-agent 唯一写入口，纯前端零 daemon 交互）；
+   * 建会话后 = 快照/welcome 回带的定格值（只读收权）。初始
+   * DEFAULT_MAIN_AGENT；new draft / 切换会话重建时重置。
+   */
+  mainAgent: string;
   /** 会话 thinking 档切片（thinking 批；广播 + 快照驱动，纯投影） */
   thinking: ThinkingSlice;
   agentState: AgentStateDto;
@@ -750,6 +757,7 @@ export type SessionAction =
    *  用户重选）；真实会话原样（防御——锁定语义 = 结构不可能，无 mode.set
    *  命令、无会话内切换路径） */
   | { type: "ui/set-draft-mode"; mode: string }
+  | { type: "ui/set-draft-main-agent"; mainAgent: string }
   /** 发送提交（turn = chat.send / steer = chat.steer；ts 由调用方注入保证重放确定） */
   | { type: "ui/send"; text: string; mode: "turn" | "steer"; ts: number; images?: readonly string[] }
   /** sendError 消费位（Composer toast 弹出后清；一次性语义） */
@@ -839,6 +847,7 @@ export function createInitialSessionState(): SessionState {
     mainInstanceId: LEGACY_MAIN_INSTANCE_ID,
     model: "",
     mode: DEFAULT_MODE_ID,
+    mainAgent: DEFAULT_MAIN_AGENT,
     thinking: { override: null, effective: null },
     agentState: "idle",
     currentTurnId: null,

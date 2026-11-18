@@ -5,24 +5,26 @@ import type { UsageDto } from "./usage";
 /**
  * Profile kind 单点定义（code-review M54 收敛：原五值字面量联合在
  * commands.ts/events/agent.ts 四处内联重复，新增 kind 需同步 5+ 处）。
- * - ProfileKind：写面五值（set_enabled/base_prompt.get 等写面命令枚举；
+ * - ProfileKind：写面六值（set_enabled/base_prompt.get 等写面命令枚举；
  *   task-worker 已撤——任务派生 worker 回归 subagent-worker 同 kind
- *   同配置面，与手动 agent_spawn 零双轨）；
- * - ReadableProfileKind：agent.config.list 可配置 profile 块双值（main/sub；
- *   orchestrator 编排归位批已归 system 块，此处不再列出）；
+ *   同配置面，与手动 agent_spawn 零双轨；mainAgent 绑定批第六值
+ *   main-game——第二可编辑主 kind）；
+ * - ReadableProfileKind：agent.config.list 可配置 profile 块（main 双主
+ *   kind + sub；orchestrator 编排归位批已归 system 块，此处不再列出）；
  * - SystemProfileKind：只读系统块三值（orchestrator 编排归位批归位系统区
  *   ——声明全集 + 任务 SOP 注册表 + 只读 MCP 行；kg-writer/reviewer 工具集/
  *   技能面派生 worker）。
  */
 export type ProfileKind =
   | "main-session"
+  | "main-game"
   | "subagent-worker"
   | "orchestrator"
   | "subagent-kg-writer"
   | "subagent-code-reviewer";
 
-/** 可配置 profile 块 kind 双值（ProfileKind 子集）。 */
-export type ReadableProfileKind = "main-session" | "subagent-worker";
+/** 可配置 profile 块 kind（ProfileKind 子集：两主 kind + sub）。 */
+export type ReadableProfileKind = "main-session" | "main-game" | "subagent-worker";
 
 /** 只读系统块 kind 三值（orchestrator 归位系统区首值 + kg-writer/code-reviewer 两派生 worker；详见文件头 ProfileKind 单点注释）。 */
 export type SystemProfileKind = "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer";

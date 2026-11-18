@@ -15,6 +15,7 @@ import type { SessionRegistry } from "../../application/services/SessionRegistry
 import type { McpRegistry } from "../../adapters/driven/mcp/McpRegistry";
 import { mcpDiscoverToolName } from "../../adapters/driven/mcp/mcp-tool";
 import { MainSessionProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainSessionProfile";
+import { MainGameProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainGameProfile";
 import { SubAgentProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentProfile";
 import { SubAgentKgWriterProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentKgWriterProfile";
 import { SubAgentCodeReviewerProfile } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentCodeReviewerProfile";
@@ -24,6 +25,9 @@ import type { PublishResourceChanged } from "./resource-events";
 /** 静态工具目录（profile 声明面单源；mcp 批抽出一一函数化 catalog 消费）。 */
 const STATIC_TOOLS_CATALOG: Readonly<Record<ProfileKind, readonly string[]>> = {
   "main-session": MainSessionProfile.tools,
+  // mainAgent 绑定批第二主 kind：静态工具目录同 main-session（工程纪律
+  // 一致——web 专属工具面由 MCP per-kind toggle 承载，profile 层不重复表达）
+  "main-game": MainGameProfile.tools,
   "subagent-worker": SubAgentProfile.tools,
   "orchestrator": OrchestratorProfile.tools, // T2.2 第三 kind（additive 扩值；编排工具面可配置化）
   // R7 系统槽位批第四 kind：kg-writer 目录全集（声明面单源；生效集受
@@ -42,6 +46,7 @@ const STATIC_TOOLS_CATALOG: Readonly<Record<ProfileKind, readonly string[]>> = {
  */
 export const MCP_ALLOWED_OF: Readonly<Record<ProfileKind, readonly string[] | "*" | undefined>> = {
   "main-session": MainSessionProfile.mcpServers,
+  "main-game": MainGameProfile.mcpServers,
   "subagent-worker": SubAgentProfile.mcpServers,
   orchestrator: OrchestratorProfile.mcpServers,
   "subagent-kg-writer": SubAgentKgWriterProfile.mcpServers,

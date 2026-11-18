@@ -9,6 +9,7 @@ export * from "./envelope";
 export * from "./handshake";
 export * from "./commands";
 export * from "./modes";
+export * from "./mainAgents";
 export * from "./models";
 export * from "./network-proxy";
 export * from "./events/index";

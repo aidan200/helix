@@ -355,55 +355,39 @@ describe("P1 T3 ③ startDraftSession mode：建会话定格 + 热草稿复用 p
     expect(rig.stubs.length).toBe(before);
   });
 
-  test("profileKind 不一致 → 丢弃热草稿走 createFresh（新 id + 新 mode 定格）；旧零条目草稿无成本留存", async () => {
-    // P1 注册表单模式：运行时扩一条第二模式模拟 P2 多模式现场（测后还原，
-    // 单测试内同步 mutate/restore——bun 文件级隔离下无跨文件可见性）
-    const writable = MODES as unknown as { id: string; kind: "single"; profileKind: string }[];
-    writable.push({ id: "second", kind: "single", profileKind: "other-kind" });
-    try {
-      // 扩表生效前置断言（运行时扩条目超出编译期 P1 字面量联合——as string 放宽）
-      expect(profileKindOf("second") as string).toBe("other-kind");
-      const rig = await freshRig(); // 草稿 mode=default（main-session）
-      const draftId = rig.registry.currentSessionId();
+  test("mainAgent 不一致 → 丢弃热草稿走 createFresh（新 id + 新定格）；旧零条目草稿无成本留存", async () => {
+    // mainAgent 绑定批：复用判据 = 定格 mainAgent kind（主实例装配类型——
+    // 引擎装配/槽位键随它走；mode 单值 default 下恒一致，P2 多模式再并入）
+    const rig = await freshRig(); // 草稿 mainAgent=main-session（缺省定格）
+    const draftId = rig.registry.currentSessionId();
 
-      // 不一致 → 丢弃热草稿，按新 mode 构造
-      const { sessionId } = await rig.registry.startDraftSession("异模式首条", undefined, undefined, "second");
-      expect(sessionId).not.toBe(draftId);
-      expect(rig.stubs.length).toBe(2); // createFresh 新运行时
-      expect(rig.stubs.find((s) => s.session.id === sessionId)!.session.mode).toBe("second");
-      // 旧零条目草稿留存（无成本：不进清单、自然消亡），current 已轮换到新会话
-      expect(rig.registry.peek(draftId)).toBeDefined();
-      expect(rig.registry.currentSessionId()).toBe(sessionId);
+    // 不一致 → 丢弃热草稿，按新 mainAgent 构造
+    const { sessionId } = await rig.registry.startDraftSession("游戏会话首条", undefined, undefined, undefined, "main-game");
+    expect(sessionId).not.toBe(draftId);
+    expect(rig.stubs.length).toBe(2); // createFresh 新运行时
+    expect(rig.stubs.find((st) => st.session.id === sessionId)!.session.mainAgent).toBe("main-game");
+    // 旧零条目草稿留存（无成本：不进清单、自然消亡），current 已轮换到新会话
+    expect(rig.registry.peek(draftId)).toBeDefined();
+    expect(rig.registry.currentSessionId()).toBe(sessionId);
 
-      // 二次同 mode（second）：current 已转正（首条消息已落聚合）→ 复用前提
-      // = 零条目热草稿不因 profileKind 一致弱化（T4 转正不裂变语义保持）——
-      // createFresh 新 id 且 mode 仍定格 second；零条目草稿复用面在 P1 单模式
-      // 恒 default（懒建点无 mode），见本 describe 首两测
-      const secondDraftId = rig.registry.currentSessionId();
-      const again = await rig.registry.startDraftSession("同模式复用", undefined, undefined, "second");
-      expect(again.sessionId).not.toBe(secondDraftId); // 有内容 → 不复用（新 id）
-      expect(rig.stubs.find((s) => s.session.id === again.sessionId)!.session.mode).toBe("second");
-    } finally {
-      writable.pop(); // 还原注册表（常量单源不被污染）
-    }
+    // 二次同 mainAgent：current 已转正（首条消息已落聚合）→ 不复用（新 id）
+    const secondDraftId = rig.registry.currentSessionId();
+    const again = await rig.registry.startDraftSession("同 mainAgent 复用", undefined, undefined, undefined, "main-game");
+    expect(again.sessionId).not.toBe(secondDraftId); // 有内容 → 不复用（新 id）
+    expect(rig.stubs.find((st) => st.session.id === again.sessionId)!.session.mainAgent).toBe("main-game");
   });
 
-  test("buildView 主实例 profileKind 从 session.mode 解析（default → main-session；扩表模式 → 该条目 profileKind）", async () => {
+  test("buildView 主实例 profileKind 从定格 mainAgent 解析（缺省 → main-session；main-game → main-game）", async () => {
     const rig = await freshRig();
     const view = await rig.registry.getSessionView();
     expect(view.session.mode).toBe("default"); // 快照视图携带定格 mode
-    expect(view.instances![0]!.profileKind).toBe("main-session"); // 字面量参数化取值
+    expect(view.session.mainAgent).toBe("main-session"); // 缺省定格（行为零变化）
+    expect(view.instances![0]!.profileKind).toBe("main-session"); // 定格 kind 解析值
 
-    const writable = MODES as unknown as { id: string; kind: "single"; profileKind: string }[];
-    writable.push({ id: "second", kind: "single", profileKind: "other-kind" });
-    try {
-      const rig2 = await freshRig();
-      const { sessionId } = await rig2.registry.startDraftSession("异模式首条", undefined, undefined, "second");
-      const view2 = await rig2.registry.getSessionView(sessionId);
-      expect(view2.instances![0]!.profileKind).toBe("other-kind"); // mode 解析值（非硬编码）
-    } finally {
-      writable.pop();
-    }
+    const rig2 = await freshRig();
+    const { sessionId } = await rig2.registry.startDraftSession("游戏首条", undefined, undefined, undefined, "main-game");
+    const view2 = await rig2.registry.getSessionView(sessionId);
+    expect(view2.instances![0]!.profileKind).toBe("main-game"); // mainAgent 解析值（非硬编码）
   });
 });
 

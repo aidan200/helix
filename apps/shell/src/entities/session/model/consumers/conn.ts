@@ -16,7 +16,7 @@
  * 连接态切换从不清空投影与草稿（SM 规则 4/5）。
  */
 import type { EventEnvelope } from "@helix/protocol";
-import { DEFAULT_MODE_ID } from "@helix/protocol";
+import { DEFAULT_MAIN_AGENT, DEFAULT_MODE_ID } from "@helix/protocol";
 import { commandOfConnectionError } from "@/shared/lib/command-error";
 import type { SessionAction, SessionState } from "../state";
 
@@ -114,6 +114,8 @@ export function applyConnEvent(s: SessionState, event: EventEnvelope, _ts?: numb
         // P1 T4 welcome mode 回带（已建会话 = session.mode 定格值）；缺省 =
         // default 兜底（旧 daemon 兼容）
         mode: event.payload.mode ?? DEFAULT_MODE_ID,
+        // mainAgent 绑定批：定格主 agent 回带（缺省兜底旧 daemon）
+        mainAgent: event.payload.mainAgent ?? DEFAULT_MAIN_AGENT,
         agentState: event.payload.agentState,
         // 首连两阶段（P-1s）：welcome 即就绪可发（快照随后重建内容并再次确认
         // ready）；切换路径的 loading 骨架只由 session.snapshot 解除（同连

@@ -25,7 +25,7 @@
  *   code-review 低危组11）：=== false（未连接未发出）→ err toast 交代。
  *
  * 草稿基准换源（P1 T4，mode-framework-p1 D3/D4）：草稿态（sessionId===null）
- * 刻度/显示基准 = 当前模式槽位（agentConfig.slots，selectModeSlot 解析）
+ * 刻度/显示基准 = 当前主 agent 槽位（agentConfig.slots，selectMainAgentSlot 解析）
  * 模型的能力位——模型 = 本地暂存 ?? 槽位模型 ?? 全局默认（与草稿徽标链
  * 同口径三级回退）；显示值 = 本地暂存 ?? 槽位 thinking ?? 默认关（无本地
  * 暂存时 ghost 空心 thumb 停槽位 thinking 位，仅预览）。已建会话行为不变
@@ -42,7 +42,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/shared/i18n";
 import { useToast } from "@/shared/ui/Toast";
 import { useSession } from "@/entities/session/SessionContext";
-import { selectModeSlot } from "@/entities/session/model/consumers/agent-config";
+import { selectMainAgentSlot } from "@/entities/session/model/consumers/agent-config";
 import { cn } from "@/shared/lib/cn";
 import { isClamped, isPeakLevel, resolveThinkingCapability } from "../model/thinking-capability";
 import ThinkingLevelSlider from "./ThinkingLevelSlider";
@@ -86,7 +86,7 @@ const ComposerThinkingPicker = function ComposerThinkingPicker() {
   // （本地暂存所选）空 → 当前模式槽位模型（agentConfig.slots，selectModeSlot
   // 解析 mode → profileKind）空 → 全局默认；非草稿不变（state.model 快照权威）
   const isDraft = state.sessionId === null;
-  const draftSlot = isDraft ? selectModeSlot(topology, state.mode) : null;
+  const draftSlot = isDraft ? selectMainAgentSlot(topology, state.mainAgent) : null;
   const currentModel = isDraft
     ? state.model || draftSlot?.model || mc.defaultModel
     : state.model;

@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS session_state (
   updated_at TEXT NOT NULL,
   main_instance_id TEXT,
   mode TEXT,
+  main_agent TEXT,
   title TEXT,
   topic TEXT
 );

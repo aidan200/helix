@@ -146,6 +146,20 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
             thinking: { override: null, effective: null },
           }
         : state;
+    case "ui/set-draft-main-agent":
+      // 草稿主 agent 切换（mainAgent 绑定批；set-draft-mode 同构）：仅草稿态
+      // 生效；切换同时丢弃本地 draft model/thinking 暂存（不同主 agent 有各自
+      // 模型/思考档槽位——用户重选；切换零 daemon 交互，mainAgent 随首条
+      // chat.send{draft:true, mainAgent} 上送）；真实会话原样（锁定 = 结构
+      // 不可能，无第二条写路径）
+      return state.sessionId === null
+        ? {
+            ...state,
+            mainAgent: action.mainAgent,
+            model: "",
+            thinking: { override: null, effective: null },
+          }
+        : state;
     case "ui/send": {
       const text = action.text.trim();
       // SM 规则 6：非 connected 拒发。T9：附件生命周期绑定发送动作——

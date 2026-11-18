@@ -26,6 +26,15 @@ export interface ChatSendPayload {
    */
   mode?: string;
   /**
+   * 建会话主 agent（mainAgent 绑定批，additive）：仅 draft:true 建会话链
+   * 消费——草稿态选定的主实例 profileKind（唯一设置入口；建会话定格锁定，
+   * 无 mainAgent.set 命令——锁定语义同 mode：结构不可能，非校验拒绝）。
+   * 缺省 = "main-session"（旧客户端兼容）。字符串透传：未知值由 daemon
+   * fallback "main-session"（消费单点 resolveMainAgentKind），协议面
+   * 不校验注册表成员资格（AD-2 同构；注册表单源 mainAgents.ts）。
+   */
+  mainAgent?: string;
+  /**
    * 图片附件（v0.10 新增，T9 图片上行）：base64 data URL 数组
    * （`data:image/png;base64,…`，≤4 张、单张解码后 ≤2MB——超限 daemon
    * 回中文错误不落消息）；缺省 = 纯文本发送（additive 纪律）。daemon 解码

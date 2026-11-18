@@ -17,11 +17,18 @@ export const chat = {
       // P1 T4：session 静态 chip 退役（模式显示名迁 chat.mode.*；选择器
       // title/aria 用 modeTitle）
       modeTitle: "会话模式（仅草稿可切换）",
+      // mainAgent 绑定批：主 agent chip（title/aria）
+      mainAgentTitle: "主 Agent 类型（仅草稿可切换，会话内锁定）",
       home: "~/.helix",
     },
     // P1 T4 模式显示名（注册表 MODES 数据驱动；zh-CN 事实源结构）
     mode: {
       default: "默认模式",
+    },
+    // mainAgent 绑定批：主 agent 显示名（注册表 MAIN_AGENTS 数据驱动；zh-CN 事实源）
+    mainAgent: {
+      "main-session": "通用主会话",
+      "main-game": "游戏主会话",
     },
     conn: {
       connected: "已连接",

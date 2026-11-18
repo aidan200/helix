@@ -47,8 +47,13 @@ export function handleChatSend(ctx: ChatCommandContext): void {
     // string 非空透传，缺省/未知归 daemon 注册表消费单点 fallback default）
     const draftMode =
       typeof ctx.payload.mode === "string" && ctx.payload.mode !== "" ? ctx.payload.mode : undefined;
+    // payload.mainAgent 可选透传（mainAgent 绑定批：草稿态选定的主实例
+    // profileKind——唯一设置入口；string 非空透传，缺省/未知归消费单点
+    // fallback main-session）
+    const draftMainAgent =
+      typeof ctx.payload.mainAgent === "string" && ctx.payload.mainAgent !== "" ? ctx.payload.mainAgent : undefined;
     void ctx.directory
-      .startDraftSession(ctx.payload.text, draftModel, images, draftMode)
+      .startDraftSession(ctx.payload.text, draftModel, images, draftMode, draftMainAgent)
       .then(({ sessionId }) => {
         if (!sender) {
           // F2：防御位（authed 门后 sender 必在，握手鉴权门近乎不可达）——

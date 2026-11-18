@@ -3,6 +3,7 @@ import path from "node:path";
 import disciplineEngineering from "../../../../resources/prompts/disciplines/engineering.md" with { type: "text" };
 import disciplineKnowledgeCore from "../../../../resources/prompts/disciplines/knowledge-core.md" with { type: "text" };
 import roleMainSession from "../../../../resources/prompts/roles/main-session.md" with { type: "text" };
+import roleMainGame from "../../../../resources/prompts/roles/main-game.md" with { type: "text" };
 import roleOrchestrator from "../../../../resources/prompts/roles/orchestrator.md" with { type: "text" };
 import roleSubagentCodeReviewer from "../../../../resources/prompts/roles/subagent-code-reviewer.md" with { type: "text" };
 import roleSubagentKgWriter from "../../../../resources/prompts/roles/subagent-kg-writer.md" with { type: "text" };
@@ -34,6 +35,7 @@ export function builtinPromptsDir(): string {
 /** 嵌入清单：相对路径（相对 resources/prompts/）→ md 全文（静态 text import）。 */
 const EMBEDDED_PROMPTS: Readonly<Record<string, string>> = {
   "roles/main-session.md": roleMainSession,
+  "roles/main-game.md": roleMainGame,
   "roles/orchestrator.md": roleOrchestrator,
   "roles/subagent-worker.md": roleSubagentWorker,
   "roles/subagent-code-reviewer.md": roleSubagentCodeReviewer,

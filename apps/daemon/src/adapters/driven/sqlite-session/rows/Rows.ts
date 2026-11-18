@@ -28,6 +28,8 @@ export interface SessionStateRow {
   readonly updated_at: string;
   readonly main_instance_id: string | null;
   readonly mode: string | null;
+  /** mainAgent 绑定批：会话主 agent（建会话定格 profileKind；NULL = 列前时代/未选定 → main-session）。 */
+  readonly main_agent: string | null;
   readonly title: string | null;
   readonly topic: string | null;
 }

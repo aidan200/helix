@@ -34,7 +34,8 @@ export function writeFactPathOf(toolCwd: string, p: string): string {
 }
 import { ChatService } from "../../application/services/ChatService";
 import { SessionProjection } from "../../application/services/SessionProjection";
-import { profileKindOf } from "../../application/services/modes";
+import { resolveMainAgentKind } from "../../application/services/mainAgents";
+import { MainGameProfile } from "../../adapters/driven/pi-engine/runtime/profiles/MainGameProfile";
 import type { ResourceService } from "../../application/services/ResourceService";
 import type { SchedulerService } from "../../application/services/scheduler/SchedulerService";
 import type { RuntimeMaterial, SessionRuntime } from "../../application/services/SessionRegistry";
@@ -95,8 +96,14 @@ export interface AssemblySnapshot {
   readonly systemPrompt: string;
 }
 
-/** engineFor 的会话绑定入参（T2 turn diff 写钩子闭包绑定）。 */
-export type EngineBind = { readonly mainInstanceId: string; readonly diff: TurnDiffState };
+/** engineFor 的会话绑定入参（T2 turn diff 写钩子闭包绑定；mainAgent 绑定
+ *  批加可选 mainAgent——会话定格主 agent kind 透传（引擎装配/profile
+ *  本体/槽位键随它解析；缺省 = main-session，旧调用点零破坏）。 */
+export type EngineBind = {
+  readonly mainInstanceId: string;
+  readonly diff: TurnDiffState;
+  readonly mainAgent?: string;
+};
 
 /** 会话绑定引擎工厂签名（registry buildRuntime 与测试 override 共用）。 */
 export type SessionEngineFactory = (
@@ -140,8 +147,10 @@ export interface MainEngineFactoryCtx {
   /** SubAgent 模型两级链解析单点（engineFor spawn 透传恒无参调用 = worker 链）。 */
   readonly resolveSubagentModelId: () => string;
   readonly resourceService: ResourceService;
-  /** main 组装快照现值读面（let 缓存被 refreshAssembly 重算——getter 保现值读取语义）。 */
-  readonly mainAssemblyOf: () => AssemblySnapshot;
+  /** main 组装快照现值读面（let 缓存被 refreshAssembly 重算——getter 保现值读取
+   * 语义）。mainAgent 绑定批：按会话定格主 agent kind 取对应装配缓存
+   *（多主 kind 各自独立缓存；未知/缺省回落 main-session 条目）。 */
+  readonly mainAssemblyOf: (mainAgent: string | undefined) => AssemblySnapshot;
   /** U7 会话足迹常驻规则段数据源（可选注入——buildSessionStack 委派
    * deps.residentRulesOf）：engineFor 装配与 instantiatedSnapshot 两接触点
    * 尾拼；缺省不拼（测试形态，栈级快照原样）。
@@ -216,9 +225,10 @@ export interface MainEngineFactoryCtx {
  * spawn 透传模型 = 组合根两级链解析产物（resolveSubagentModelId，T12 起不再
  * 取会话当前模型——SubAgent 只认自身 profile 链）。
  * P1 T3：槽位 kind 字面量参数化——modelSlot/thinkingSlot 的 kind 从会话定格
- * mode 解析（profileKindOf；default → main-session，行为零变化；P2 多模式
- * 自动跟随注册表）。override 工厂（测试注入）不接 mode——结构兼容（参数
- * 少的函数可赋参数多的类型），Fake 引擎无槽位语义不受影响。
+ * mode 解析（mainAgent 绑定批：解析源换为定格 mainAgent kind
+ * resolveMainAgentKind——default→main-session 行为零变化，P2 多模式再并
+ * 入 mode 面）。override 工厂（测试注入）不接 mode/mainAgent——结构兼容
+ *（参数少的函数可赋参数多的类型），Fake 引擎无槽位语义不受影响。
  */
 export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngineFactory {
   const { engineMode } = ctx;
@@ -226,6 +236,11 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
     return (sessionId: string) => engineMode.factory(sessionId);
   }
   return (sessionId, mode, seed, bind): AgentEnginePort => {
+    // mainAgent 绑定批：会话定格主 agent kind 解析（bind 透传；缺省/未知
+    // → main-session——旧调用点零行为变化）。本 kind 驱动四装配面：
+    // ① 组装快照（mainAssemblyOf）② profile 本体 ③ 模型/思考档槽位键
+    // ④ MCP discover 工具的 toggle/onDiscover 归属 kind。
+    const mainAgentKind = resolveMainAgentKind(bind?.mainAgent);
     const sessionOrchestration: AgentOrchestrationPort = {
       spawn: (task, profileKind, reportIntervalMs) =>
         ctx.scheduler.spawn(sessionId, task, profileKind, ctx.resolveSubagentModelId(), reportIntervalMs),
@@ -364,8 +379,8 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
               tools: [
                 ...createMcpTools(ctx.mcpRegistry.discoveredTools(), ctx.mcpRegistry),
                 ...createMcpDiscoverTools(ctx.mcpRegistry, {
-                  isToolEnabled: (name) => ctx.resourceService.isToolEnabled("main-session", name),
-                  onDiscover: (server, names) => ctx.onMcpDiscover("main-session", server, names),
+                  isToolEnabled: (name) => ctx.resourceService.isToolEnabled(mainAgentKind, name),
+                  onDiscover: (server, names) => ctx.onMcpDiscover(mainAgentKind, server, names),
                 }).tools,
               ],
             },
@@ -381,7 +396,7 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
     // 静态段已退役——记忆消费改走 memory_search 工具（运行时异步，无组装
     // 链同步限制）。
     const mainSystemPrompt = (): string => {
-      let prompt = ctx.mainAssemblyOf().systemPrompt;
+      let prompt = ctx.mainAssemblyOf(mainAgentKind).systemPrompt;
       if (ctx.residentRulesFor !== undefined) {
         const section = ctx.residentRulesFor(sessionId);
         if (section !== null) prompt = `${prompt}\n\n${section}`;
@@ -393,7 +408,7 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
     // kind 槽位 > default_model（per-session 覆盖 = 既有 setModel 直改链）。
     // 活跃 runtime 不随槽位变更强推模型（下一装配生效——实现取舍见任务 report）。
     // 生效工具清单单点（两引擎通道同源）：声明面 = 注册面一致铁律。
-    const effectiveToolNames = effectiveMainToolNames(ctx.mainAssemblyOf().tools, {
+    const effectiveToolNames = effectiveMainToolNames(ctx.mainAssemblyOf(mainAgentKind).tools, {
       kg: kgTools !== undefined,
       codegraph: codegraphTool !== undefined,
       taskCreate: ctx.taskCreate !== undefined,
@@ -413,7 +428,9 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
     let adapter!: PiAgentEngineAdapter;
     adapter = new PiAgentEngineAdapter({
       profile: {
-        ...MainSessionProfile,
+        // mainAgent 绑定批：按会话定格 kind 选 profile 本体（结构/纪律同构，
+        // 角色 base prompt 与 kind 各异；缺省回落 main-session）
+        ...(mainAgentKind === "main-game" ? MainGameProfile : MainSessionProfile),
         systemPrompt: mainSystemPrompt(),
         // W1 绑定闭环：未绑定（kg 双工具未注册）时剔除 kg/kg-update——
         // profile 声明与 executor 注册面一致（resolveTools 硬校验不破）；
@@ -425,7 +442,7 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
         compaction: ctx.compactionSettings(),
       },
       model: ctx.mainSessionLlmOverride?.model() ?? resolveConfigModel(
-        ctx.resourceService.modelSlot(profileKindOf(mode)) ?? ctx.defaultModel.current(),
+        ctx.resourceService.modelSlot(mainAgentKind) ?? ctx.defaultModel.current(),
         ctx.catalog.modelsView(),
       ),
       apiKeys: () => ({ ...ctx.authStore.apiKeysSnapshot(), ...(ctx.mainSessionLlmOverride?.apiKeys?.() ?? {}) }),
@@ -437,7 +454,7 @@ export function buildMainEngineFactory(ctx: MainEngineFactoryCtx): SessionEngine
       resolveThinking: (model) =>
         // R7 全局兜底：链尾追加全局默认（未配槽位且未配全局 → 默认关不变）
         resolveEffectiveThinking(
-          [adapter?.thinkingOverride(), ctx.resourceService.thinkingSlot(profileKindOf(mode)), ctx.globalThinking()],
+          [adapter?.thinkingOverride(), ctx.resourceService.thinkingSlot(mainAgentKind), ctx.globalThinking()],
           model,
         ),
       resolveTools: (names) => toolExecutor.resolveTools(names),
@@ -484,7 +501,8 @@ export interface SessionRuntimeFactoryCtx {
   /** T3 推送归属反查注册（diff state → sessionId；buildSessionStack 持有的共享面）。 */
   readonly diffSessionIds: WeakMap<TurnDiffState, string>;
   readonly turnDiff: TurnDiffService;
-  readonly mainAssemblyOf: () => AssemblySnapshot;
+  /** main 组装快照现值读面（mainAgent 绑定批：按会话定格 kind 取对应缓存；未知/缺省回落 main-session）。 */
+  readonly mainAssemblyOf: (mainAgent: string | undefined) => AssemblySnapshot;
   /** U7 会话足迹常驻段（engineFor 同款字段——instantiatedSnapshot 接触点尾拼；缺省不拼）。 */
   readonly residentRulesFor?: (sessionId: string) => string | null;
   /** 批E memory_search 旗标源（instantiatedSnapshot 声明面=注册面铁律：记忆未装配时快照不广告该名）。 */
@@ -521,12 +539,15 @@ export interface SessionRuntimeFactoryCtx {
  */
 export function buildSessionRuntimeFactory(ctx: SessionRuntimeFactoryCtx): (material: RuntimeMaterial) => SessionRuntime {
   return (material): SessionRuntime => {
+    // mainAgent 绑定批：恢复/重建链同样按会话定格 kind 解析（冷恢复沿用
+    // 的装配端兑现——与 engineFor 同一 kind 源，material.session.mainAgent）
+    const mainAgentKind = resolveMainAgentKind(material.session.mainAgent);
     // 恢复回填（三层模型）：实例窗口（LLM 上下文）销毁重建后，从 Entry 树按
     // mainInstanceId 过滤回填该 mainAgent 自己的 user/assistant 历史——空闲卸载/
     // 重启后的「同一实例复活」延续上下文；新建会话/阶段切换新实例无历史 = 空 seed。
     // model 元数据取当前解析模型（与 engineFor 生产分支同序同值；assistant 回填元数据源）。
     const seedModel = ctx.mainSessionLlmOverride?.model() ?? resolveConfigModel(
-      ctx.resourceService.modelSlot(profileKindOf(material.session.mode)) ?? ctx.defaultModel.current(),
+      ctx.resourceService.modelSlot(mainAgentKind) ?? ctx.defaultModel.current(),
       ctx.catalog.modelsView(),
     );
     const seed = seedMessagesOf(material.session.entryList(), material.session.mainInstanceId, {
@@ -560,12 +581,15 @@ export function buildSessionRuntimeFactory(ctx: SessionRuntimeFactoryCtx): (mate
     const engine = ctx.engineFor(material.session.id, material.session.mode, seed, {
       mainInstanceId: material.session.mainInstanceId,
       diff: diffState,
+      // mainAgent 绑定批：定格 kind 透传（engineFor 装配链消费——TR-175
+      // 透传显式书写）
+      mainAgent: material.session.mainAgent,
     });
     // U7：会话级常驻段拼接（buildRuntime 侧接触点——engineFor 同款局部
     // helper，两函数各自作用域定义；sessionId = material.session.id）。
     // 批E：批D 记忆静态段已退役——消费改走 memory_search 工具。
     const mainSystemPrompt = (): string => {
-      let prompt = ctx.mainAssemblyOf().systemPrompt;
+      let prompt = ctx.mainAssemblyOf(mainAgentKind).systemPrompt;
       if (ctx.residentRulesFor !== undefined) {
         const section = ctx.residentRulesFor(material.session.id);
         if (section !== null) prompt = `${prompt}\n\n${section}`;
@@ -603,7 +627,7 @@ export function buildSessionRuntimeFactory(ctx: SessionRuntimeFactoryCtx): (mate
         systemPrompt: mainSystemPrompt(),
         // 声明面=注册面铁律（code-review M33）：快照 tools 与引擎装配面同过
         // effectiveMainToolNames——未绑定/测试形态时不得快照广告未注册工具。
-        tools: effectiveMainToolNames(ctx.mainAssemblyOf().tools, {
+        tools: effectiveMainToolNames(ctx.mainAssemblyOf(mainAgentKind).tools, {
           kg: (typeof ctx.kgTools === "function" ? ctx.kgTools() : ctx.kgTools) !== undefined,
           codegraph: (typeof ctx.codegraphTool === "function" ? ctx.codegraphTool() : ctx.codegraphTool) !== undefined,
           taskCreate: ctx.taskCreate !== undefined,

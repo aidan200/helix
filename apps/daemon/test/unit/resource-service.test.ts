@@ -19,6 +19,39 @@ import type {
 
 /** 与生产 profiles 同构的注入映射（MainSessionProfile/SubAgentProfile.tools）。 */
 const TOOLS_CATALOG: Readonly<Record<ProfileKind, readonly string[]>> = {
+  // mainAgent 绑定批：main-game 目录与 main-session 同构（ProfileKind 扩员后 Record 完整性要求）
+  "main-game": [
+    "bash",
+    "read",
+    "write",
+    "edit",
+    "edit-lines",
+    "grep",
+    "web_search",
+    "web_fetch",
+    "agent_spawn",
+    "agent_send",
+    "agent_status",
+    "agent_inspect",
+    "agent_park",
+    "agent_resume",
+    "browser",
+    "generate_image",
+    "display_image",
+    "kg",
+    "kg-update",
+    "codegraph",
+    "task_create",
+    "task_report",
+    "todo_write",
+    "todo_read",
+    "coord_claim",
+    "coord_release",
+    "coord_query",
+    "permission_request",
+    "codemode",
+    "memory_search",
+  ],
   "main-session": [
     "bash",
     "read",
@@ -400,6 +433,7 @@ describe("ResourceService：skills+tools 成套装配（批三裁决）", () => 
         (
           {
             "main-session": ["bash", "plan_create", "plan_update", "plan_read"],
+            "main-game": ["bash"],
             "subagent-worker": ["bash", "plan_create", "plan_update", "plan_read"],
             "subagent-kg-writer": ["bash"],
             "subagent-code-reviewer": ["bash"],

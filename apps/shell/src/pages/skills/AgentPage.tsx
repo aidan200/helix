@@ -602,14 +602,8 @@ const AgentPage = function AgentPage({ path }: { path: string }) {
             <div className="ag-pane-inner">
               <ProfileCard
                 kind={state.selected}
-                block={
-                  state.selected === "main-session" || state.selected === "subagent-worker"
-                    ? state.profiles[state.selected]
-                    : state.system[state.selected]
-                }
-                skeleton={(state.selected === "main-session" || state.selected === "subagent-worker"
-                  ? state.profiles[state.selected]
-                  : state.system[state.selected]) === null}
+                block={isSystemAgentKind(state.selected) ? state.system[state.selected] : state.profiles[state.selected]}
+                skeleton={(isSystemAgentKind(state.selected) ? state.system[state.selected] : state.profiles[state.selected]) === null}
                 catalog={catalog}
                 defaultModel={topology.modelConfig.defaultModel}
                 auth={auth}

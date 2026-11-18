@@ -50,6 +50,7 @@ import {
 } from "../../adapters/driven/pi-engine/runtime/profiles/SubAgentCodeReviewerProfile";
 import { OrchestratorProfile } from "../../adapters/driven/pi-engine/runtime/profiles/OrchestratorProfile";
 import { assemblyBasePromptOf } from "./assemblyBase";
+import { resolveMainAgentKind } from "../../application/services/mainAgents";
 import { singleProjectDirOf } from "./singleProjectDir";
 import type { MemorySearchToolDeps, MemorySearchServiceFace } from "../../adapters/driven/tools/memory-search/MemorySearchTool";
 import { isTaskSessionId, TASK_SESSION_PREFIX } from "../../application/services/task/TaskOrchestratorService";
@@ -614,7 +615,15 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
       ? undefined
       : { service, projectOf: () => singleProjectDirOf(writeFacts.projectFootprint(sessionId)) };
   };
-  let mainAssembly = await computeAssembly("main-session");
+  // mainAgent 绑定批：主会话装配缓存 per-kind（多主 kind 各自独立——
+  // toggle 行/技能段/MCP 准入按 kind 配置面互不串扰）；refreshAssembly
+  // 重算对应 kind 缓存。缺省回落 main-session 条目（未知/缺省 kind）。
+  const mainAssemblies = new Map<ProfileKind, { readonly tools: readonly string[]; readonly systemPrompt: string }>();
+  mainAssemblies.set("main-session", await computeAssembly("main-session"));
+  mainAssemblies.set("main-game", await computeAssembly("main-game"));
+  /** 主会话组装快照按定格 mainAgent kind 读面（engineFor/buildRuntime 消费；未知/缺省 → main-session 条目）。 */
+  const mainAssemblyOf = (mainAgent: string | undefined) =>
+    mainAssemblies.get(resolveMainAgentKind(mainAgent)) ?? mainAssemblies.get("main-session")!;
   let subagentAssembly = await computeAssembly("subagent-worker");
   // D8 W-R6：kg-writer 组装快照 = 自身 kind 独立装配（声明面单源
   // SubAgentKgWriterProfile——全集已含 kg 工具；生效集受自身差异行管控）
@@ -675,9 +684,12 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     // kg-writer/reviewer 工具/技能面不再随 worker 联动）。前三分支消费
     // computeAssembly 产物；kg-writer/reviewer 走各自带后缀的独立快照函数
     //（内部重跑 computeAssembly——不预拍 next 白跑一遍）。
-    if (kind === "main-session") {
+    if (kind === "main-session" || kind === "main-game") {
+      // mainAgent 绑定批：两主 kind 同构刷新（各自缓存各自重算；活跃会话按
+      // 定格 kind 分组推送——main-session 的 toggle 不推 main-game 会话，
+      // agent 页面改配置互不串扰）
       const next = await computeAssembly(kind);
-      mainAssembly = next;
+      mainAssemblies.set(kind, next);
       // 活跃 runtime 直改（setModel 同构）：systemPrompt 重算 + tools 重 resolve，
       // 下一 turn 生效（in-flight 不变）。model 槽位不在此链（读面生效，见 engineFor）。
       // mcp 批：MCP 工具实例先 append 进活跃会话 executor registry（同名覆盖
@@ -685,23 +697,36 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
       if (deps.mcpRegistry !== undefined) {
         // mcp 批：具体工具 + deferred 批 meta 工具同批 append（meta 每次
         // 现拍——server 增删/撞名变化跟随；物化链闭包同 executor 构造点）。
-        const mcpTools = [
-          ...createMcpTools(deps.mcpRegistry.discoveredTools(), deps.mcpRegistry),
-          ...createMcpDiscoverTools(deps.mcpRegistry, {
-            isToolEnabled: (name) => resourceService.isToolEnabled("main-session", name),
-            onDiscover: (server, names) => mcpSurface.onMcpDiscover("main-session", server, names),
-          }).tools,
-        ];
-        const live = new Set(registry.hotRuntimes().map((r) => r.sessionId));
+        // mainAgent 绑定批：discover meta 的 toggle/onDiscover 闭包绑
+        // executor 归属会话的定格 kind（per-kind 一份，无跨 kind 串扰）。
+        const mcpToolsByKind = new Map<ProfileKind, ReturnType<typeof createMcpDiscoverTools>["tools"] | Awaited<ReturnType<typeof createMcpTools>>>();
+        const mcpToolsFor = (k: ProfileKind) => {
+          const cached = mcpToolsByKind.get(k);
+          if (cached !== undefined) return cached;
+          const tools = [
+            ...createMcpTools(deps.mcpRegistry!.discoveredTools(), deps.mcpRegistry!),
+            ...createMcpDiscoverTools(deps.mcpRegistry!, {
+              isToolEnabled: (name) => resourceService.isToolEnabled(k, name),
+              onDiscover: (server, names) => mcpSurface.onMcpDiscover(k, server, names),
+            }).tools,
+          ];
+          mcpToolsByKind.set(k, tools);
+          return tools;
+        };
+        const live = new Map(registry.hotRuntimes().map((r) => [r.sessionId, r] as const));
         for (const [id, executor] of sessionExecutors) {
-          if (!live.has(id)) {
+          const rt = live.get(id);
+          if (rt === undefined) {
             sessionExecutors.delete(id); // 顺带清死项（卸载/删除会话残留）
             continue;
           }
-          executor.appendTools(mcpTools);
+          executor.appendTools(mcpToolsFor(resolveMainAgentKind(rt.chatService.sessionView.mainAgent)));
         }
       }
       for (const runtime of registry.hotRuntimes()) {
+        // 定格 kind 分组：只推本 kind 会话（另一主 kind 的装配缓存与 toggle
+        // 面独立——不交叉推送）
+        if (resolveMainAgentKind(runtime.chatService.sessionView.mainAgent) !== kind) continue;
         // U7：toggle 重算推送也过会话级拼接（足迹段不被栈级重算冲掉）。
         runtime.chatService.setSystemPrompt(withResidentRules(next.systemPrompt, runtime.sessionId));
         runtime.chatService.setTools(next.tools);
@@ -1100,7 +1125,7 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
     scheduler,
     resolveSubagentModelId: () => resolveSubagentModelId(),
     resourceService,
-    mainAssemblyOf: () => mainAssembly,
+    mainAssemblyOf,
     // U7 委派（engineFor/buildRuntime 两接触点尾拼会话足迹常驻段）
     residentRulesFor: residentSectionFor,
     // 批E 委派（memory_search 工具会话级装配面）
@@ -1186,7 +1211,7 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
       engineFor,
       diffSessionIds,
       turnDiff,
-      mainAssemblyOf: () => mainAssembly,
+      mainAssemblyOf,
       coordination,
       // U7 委派（instantiatedSnapshot 接触点）
       residentRulesFor: residentSectionFor,

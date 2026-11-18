@@ -58,12 +58,17 @@ export interface SessionDirectoryPort {
    * @param mode 建会话模式（chat.send draft 链透传，P1 T3——唯一设置入口）：
    *   建会话定格 session.mode（未知/缺省 fallback default，解析单点 =
    *   application/services/modes.ts）；此后无写路径（锁定 = 结构不可能）。
+   * @param mainAgent 建会话主 agent（chat.send draft 链透传，mainAgent 绑定
+   *   批——唯一设置入口）：建会话定格 session.mainAgent（未知/缺省
+   *   fallback main-session，解析单点 = application/services/mainAgents.ts）；
+   *   此后无写路径（锁定语义同 mode）；冷恢复沿用（RestoreService 归一）。
    */
   startDraftSession(
     text: string,
     model?: string,
     images?: readonly string[],
     mode?: string,
+    mainAgent?: string,
   ): Promise<{ sessionId: string }>;
   /**
    * 握手草稿探测（可选 additive——未实现本面的实现/替身回退现状握手）：

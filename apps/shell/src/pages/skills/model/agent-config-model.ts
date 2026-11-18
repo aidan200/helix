@@ -18,8 +18,9 @@
  */
 import type { AgentConfigProfileBlock, AgentConfigSystemBlock, AgentStewardProfileGetResultPayload } from "@helix/protocol";
 
-/** profile kind 维（与协议 profileKind 字面量同源；task-worker 已撤——可配置双 kind）。 */
-export type AgentKind = "main-session" | "subagent-worker";
+/** profile kind 维（与协议 profileKind 字面量同源；task-worker 已撤；mainAgent
+ * 绑定批扩第二主 kind main-game——可配置三 kind）。 */
+export type AgentKind = "main-session" | "main-game" | "subagent-worker";
 
 /** 只读系统三 kind（TR-125 独立装配：orchestrator/subagent-kg-writer/
  *  subagent-code-reviewer 各自 kind 装配——工具/技能面不继承 worker；唯一
@@ -39,8 +40,8 @@ export type StewardId = "steward";
 /** master-detail 选中全集（五 kind + 常驻服务管家条目）。 */
 export type AgentSelection = AgentId | StewardId;
 
-/** 可配置双 kind 固定卡序（协议 list.result 缺省块序同构）。 */
-export const AGENT_KINDS: readonly AgentKind[] = ["main-session", "subagent-worker"];
+/** 可配置 kind 固定卡序（协议 list.result 缺省块序同构——两主 kind 相邻）。 */
+export const AGENT_KINDS: readonly AgentKind[] = ["main-session", "main-game", "subagent-worker"];
 
 /** 只读系统三 kind 固定序（协议 system 块序同构；orchestrator 在前）。 */
 export const SYSTEM_AGENT_KINDS: readonly SystemAgentKind[] = ["orchestrator", "subagent-kg-writer", "subagent-code-reviewer"];
@@ -49,6 +50,12 @@ export const SYSTEM_AGENT_KINDS: readonly SystemAgentKind[] = ["orchestrator", "
  *  isSystem 消费；新增系统 kind 只改 SYSTEM_AGENT_KINDS 一处，比较点零漂移）。 */
 export function isSystemAgentKind(id: AgentId): id is SystemAgentKind {
   return (SYSTEM_AGENT_KINDS as readonly AgentId[]).includes(id);
+}
+
+/** 主会话 kind 判别（mainAgent 绑定批）：AGENT_KINDS 前缀双值——两主 kind
+ *  可编辑 profile 块（AgentPage 详情归位 / ProfileCard block 取数分派）。 */
+export function isMainAgentKind(id: AgentId): id is AgentKind {
+  return id === "main-session" || id === "main-game";
 }
 
 export interface AgentPageState {
@@ -110,11 +117,11 @@ export function createAgentPageState(): AgentPageState {
   return {
     status: "idle",
     error: null,
-    profiles: { "main-session": null, "subagent-worker": null },
+    profiles: { "main-session": null, "main-game": null, "subagent-worker": null },
     system: { orchestrator: null, "subagent-kg-writer": null, "subagent-code-reviewer": null },
     selected: "main-session", // 默认选中 main-session（brief ④）
     pending: new Set<string>(),
-    basePrompts: { "main-session": null, "subagent-worker": null, orchestrator: null, "subagent-kg-writer": null, "subagent-code-reviewer": null },
+    basePrompts: { "main-session": null, "main-game": null, "subagent-worker": null, orchestrator: null, "subagent-kg-writer": null, "subagent-code-reviewer": null },
     basePromptPending: new Set<AgentId>(),
     basePromptOpen: null,
     skillContents: {},
@@ -152,7 +159,7 @@ export type AgentPageAction =
   | { type: "steward-profile-failed"; reason: string };
 
 function hasData(s: AgentPageState): boolean {
-  return s.profiles["main-session"] !== null || s.profiles["subagent-worker"] !== null;
+  return s.profiles["main-session"] !== null || s.profiles["main-game"] !== null || s.profiles["subagent-worker"] !== null;
 }
 
 export function agentPageReducer(s: AgentPageState, action: AgentPageAction): AgentPageState {
@@ -163,7 +170,11 @@ export function agentPageReducer(s: AgentPageState, action: AgentPageAction): Ag
     case "list-result": {
       const profiles: Record<AgentKind, AgentConfigProfileBlock | null> = { ...s.profiles };
       for (const block of action.profiles) {
-        if (block.profileKind === "main-session" || block.profileKind === "subagent-worker") {
+        if (
+          block.profileKind === "main-session" ||
+          block.profileKind === "main-game" || // mainAgent 绑定批：第二可编辑主 kind 归位
+          block.profileKind === "subagent-worker"
+        ) {
           profiles[block.profileKind] = block;
         }
       }

@@ -227,12 +227,14 @@ export const COMMAND_SURFACE = {
         // 构造器 chatSendDraftCommand 统一裁决
         const active = deps.getTopology().active;
         const draftModel = active.model;
+        // mainAgent 绑定批：草稿所选主 agent 随首条上送（构造器裁决缺省不带）
         ok = deps.send(
           chatSendDraftCommand(
             text,
             draftModel === "" ? undefined : draftModel,
             images,
             active.mode,
+            active.mainAgent,
           ),
         );
       } else {
@@ -499,6 +501,12 @@ export const COMMAND_SURFACE = {
    *  mode 随首条 chat.send{draft:true, mode} 上送，建会话后快照收权锁定 */
   setDraftMode: ({ dispatch }) =>
     (mode: string) => dispatch({ type: "ui/set-draft-mode", mode }),
+  /** 草稿主 agent 切换（mainAgent 绑定批；set-draft-mode 同构）：纯前端零
+   *  daemon 交互——ui/set-draft-main-agent 本地置 mainAgent + 丢弃 draft
+   *  model/thinking 暂存；随首条 chat.send{draft:true, mainAgent} 上送，
+   *  建会话后快照收权锁定（冷恢复沿用） */
+  setDraftMainAgent: ({ dispatch }) =>
+    (mainAgent: string) => dispatch({ type: "ui/set-draft-main-agent", mainAgent }),
   /** 删除会话（F(1.2).4）：发 session.delete（daemon 取消全部执行 → 删库 →
    *  list_changed{deleted}）；**先 send 后改**（submit/steerInstance 同式
    *  TR-168）——帧未发出（false）则本地零改动，调用侧 toast 结果驱动失败交代。

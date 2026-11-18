@@ -183,6 +183,14 @@ export interface SessionSnapshotDto {
    */
   mode?: string;
   /**
+   * 会话主 agent（mainAgent 绑定批，additive）：建会话时定格的主实例
+   * profileKind（chat.send draft 链 mainAgent 透传落库；此后无写路径——
+   * 快照只读回带；冷恢复沿用）。缺省 = 未携带（旧剧本/旧 daemon 兼容，
+   * 读侧按 "main-session" 兜底）。字符串透传（AD-2；注册表单源
+   * mainAgents.ts）。
+   */
+  mainAgent?: string;
+  /**
    * 主会话工作台账全行（main-session plan 批，additive）：instanceId 维度
    * = sessionId（主会话 plan 三工具写面落 work_item）；重连/恢复种子——
    * 增量面 = session.plan.changed。携带时 null = 无台账（轻量任务未建）；

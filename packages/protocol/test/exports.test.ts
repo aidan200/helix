@@ -215,6 +215,9 @@ type _TypeSurface = [
   protocol.ModeSpec,
   protocol.StageSpec,
   protocol.ModeId,
+  // 主 agent 注册表（mainAgent 绑定批；§17.44 微批登记）
+  protocol.MainAgentSpec,
+  protocol.MainAgentKind,
   // 语音输入批（V1 云转写；stt 域命令 + 结果帧）
   protocol.SttTranscribePayload,
   protocol.SttTranscribeCommand,
@@ -254,6 +257,7 @@ describe("TP-CL2-② 导出面（index.ts 汇总）", () => {
       // 目录/登记/常量（v0.2 常量收口）+ 投影·trace 域常量（迁自 daemon TraceQuery）
       // （MAIN_INSTANCE_ID 已随 T10c 常量退役删除——legacy 判别归读侧 helper）
       "COMMAND_TYPES",
+      "DEFAULT_MAIN_AGENT", // mainAgent 绑定批（缺省主 agent 单点；§17.44 微批）
       "DEFAULT_MODE_ID", // P1 会话模式批 T2（缺省 mode 单点；§18 微批）
       "DEPRECATED_EVENT_TYPES", // 表面协议地基批（M0）：已退役事件登记面（D8 收编兼容期）
       "EVENT_CHANNELS",
@@ -261,6 +265,7 @@ describe("TP-CL2-② 导出面（index.ts 汇总）", () => {
       "IMAGEGEN_BASELINE_MODELS",
     "IMAGEGEN_CHANNEL_IDS", // 多渠道生图批 v1：生图渠道 id 枚举（shell 下拉与 daemon 校验同源单源）
       "IMAGEGEN_CONFIG_FIELDS", // 多渠道生图批 v1：生图配置三字段名单（协议载荷/KV JSON/store 合并同一份）
+      "MAIN_AGENTS", // mainAgent 绑定批（主 agent 注册表常量；§17.44 微批）
       "MODES", // P1 会话模式批 T2（模式注册表常量；§18 微批）
       "PROTOCOL_VERSION",
       "STEWARD_ASK_ERROR_KINDS", // 事故热修批⑦：steward ask 错误分类封闭词汇表（aborted 与模型失败分记）

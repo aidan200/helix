@@ -169,8 +169,13 @@ function toSystemBlocksDto(
 export function handleAgentConfigList(ctx: ResourceCommandContext): void {
   const sender = ctx.ws.data.sender ?? ctx.rawSender();
   const kind = ctx.payload.profileKind;
-  if (kind !== undefined && kind !== "main-session" && kind !== "subagent-worker") {
-    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.profileKind 应为 \"main-session\" | \"subagent-worker\"（只读系统 kind 随缺省全量下发）");
+  if (
+    kind !== undefined &&
+    kind !== "main-session" &&
+    kind !== "main-game" && // mainAgent 绑定批：第二可编辑主 kind
+    kind !== "subagent-worker"
+  ) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.profileKind 应为 \"main-session\" | \"main-game\" | \"subagent-worker\"（只读系统 kind 随缺省全量下发）");
   }
   // 单 kind：单块回执（过滤请求面向可编辑 kind——system 只读块不携带）
   if (kind !== undefined) {
@@ -192,9 +197,9 @@ export function handleAgentConfigList(ctx: ResourceCommandContext): void {
   // orchestrator 归位系统区；任务派生 worker 回归 subagent-worker 同 kind
   // 同配置面——task-worker 已撤）
   void (async () => {
-    const kinds: readonly ProfileKind[] = ["main-session", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer"];
+    const kinds: readonly ProfileKind[] = ["main-session", "main-game", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer"];
     const blocks = await Promise.all(kinds.map((k) => ctx.resource.list(k)));
-    const [main, sub, orch, kgw, reviewer] = [blocks[0]!, blocks[1]!, blocks[2]!, blocks[3]!, blocks[4]!];
+    const [main, game, sub, orch, kgw, reviewer] = [blocks[0]!, blocks[1]!, blocks[2]!, blocks[3]!, blocks[4]!, blocks[5]!];
     // 同轨批：系统块读面同构——kg-writer/reviewer 自身 kind 清单（技能只读
     // 启停面 + mcpServers 行），不再从 worker 生效集派生
     const frame: AgentConfigListResultEvent = {
@@ -203,7 +208,7 @@ export function handleAgentConfigList(ctx: ResourceCommandContext): void {
       channel: "agent",
       type: "agent.config.list.result",
       payload: {
-        profiles: [main, sub].map(toProfileBlockDto),
+        profiles: [main, game, sub].map(toProfileBlockDto),
         system: toSystemBlocksDto(orch, kgw, reviewer, ctx.kgWriterPinnedTools),
       },
     };
@@ -212,7 +217,7 @@ export function handleAgentConfigList(ctx: ResourceCommandContext): void {
 }
 
 /** agent.base_prompt.get 合法 kind（五值全可读——含系统派生三 kind；写面只读≠读面拒绝）。 */
-const BASE_PROMPT_KINDS = ["main-session", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer"] as const;
+const BASE_PROMPT_KINDS = ["main-session", "main-game", "subagent-worker", "orchestrator", "subagent-kg-writer", "subagent-code-reviewer"] as const;
 
 /**
  * agent.base_prompt.get（base prompt 批）：base 段系统提示词懒查询读面。

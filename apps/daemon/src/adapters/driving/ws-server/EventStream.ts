@@ -357,7 +357,7 @@ export class EventStream implements EventPublisherPort {
    * 字符串或 null（clear）。
    */
   broadcastAgentConfigChanged(payload: {
-    profileKind: "main-session" | "subagent-worker" | "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer"; // R7 扩四值；D5 第五值（task-worker 已撤）
+    profileKind: "main-session" | "main-game" | "subagent-worker" | "orchestrator" | "subagent-kg-writer" | "subagent-code-reviewer"; // R7 扩四值；D5 第五值（task-worker 已撤）；mainAgent 绑定批第六值 main-game
     resourceType: "tool" | "skill" | "model" | "thinking" | "mcp-server"; // mcp-server = server 级配置面批（per-kind server 启停差异行）
     name: string | null;
     enabled: boolean;

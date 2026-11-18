@@ -87,6 +87,10 @@ export function persistedStateToRows(state: PersistedDomainState): PersistedStat
       // P1 T3：会话模式随状态行落盘（建会话定格；快照不携带（列前/缺省）
       // → null，读取侧键不携带——恢复链 RestoreService 归一 default）
       mode: state.session.mode ?? null,
+      // mainAgent 绑定批：会话主 agent 随状态行落盘（建会话定格的主实例
+      // profileKind；快照不携带（列前/未选定）→ null，读取侧键不携带
+      //——恢复链 RestoreService 归一 main-session）
+      main_agent: state.session.mainAgent ?? null,
       // 修复批①：显式会话标题随状态行落盘（createTitledSession 定格；
       // 快照不携带 → null，读取侧键不携带——清单读面回落首条消息截断推导）
       title: state.session.title ?? null,
@@ -158,6 +162,11 @@ export function rowsToPersistedState(
       // P1 T3：mode 列往返（列前时代旧行 NULL → 键不携带，恢复侧
       // RestoreService 归一 default——旧行无值兼容）
       ...(session.mode !== null && session.mode !== undefined ? { mode: session.mode } : {}),
+      // mainAgent 绑定批：main_agent 列往返（列前时代旧行 NULL → 键不
+      // 携带，恢复侧 RestoreService 归一 main-session——旧行无值兼容）
+      ...(session.main_agent !== null && session.main_agent !== undefined
+        ? { mainAgent: session.main_agent }
+        : {}),
       // 修复批①：title 列往返（列前时代旧行 NULL → 键不携带，读侧回落
       // 首条用户消息截断推导——旧行无值兼容）
       ...(session.title !== null && session.title !== undefined ? { title: session.title } : {}),

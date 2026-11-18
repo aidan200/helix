@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Database } from "bun:sqlite";
 import { WriteQueue } from "../../../src/adapters/driven/sqlite-session/WriteQueue";
+import { SqliteSessionRepository } from "../../../src/adapters/driven/sqlite-session/SqliteSessionRepository";
 import type { DomainEvent } from "../../../src/domain/events/DomainEvent";
 import type { PersistedDomainState } from "../../../src/application/ports/outbound/SessionRepositoryPort";
 import { Session } from "../../../src/domain/session/Session";
@@ -785,6 +786,57 @@ describe("修复批①：session_state.title 列", () => {
       const newRow = db2.prepare("SELECT title FROM session_state WHERE session_id = 's-new'").get() as { title: string | null };
       db2.close();
       expect(newRow.title).toBe("新列写入");
+      await queue.close();
+    } finally {
+      rmSyncWindowsSafe(path.dirname(dbPath));
+    }
+  });
+});
+
+
+// ── mainAgent 绑定批：session_state.main_agent 列（会话主 agent 持久化，mode 同构） ──
+
+describe("mainAgent 绑定批：session_state.main_agent 列（建会话定格 mainAgent 随状态行落盘）", () => {
+  test("快照携带 mainAgent → 落列；不携带 → NULL；新库建表即含列（旧库守护式补列）", async () => {
+    const dbPath = tmpDbPath();
+    try {
+      const queue = new WriteQueue(dbPath);
+      // mainAgent 定格形状（建会话链 createFresh 经 resolveMainAgentKind 归一后落库）
+      const withAgent = Session.create("s-ma", "2024-01-01T00:00:00.000Z", "default", undefined, "main-game");
+      withAgent.appendUserEntry("游戏会话首条", "2024-01-01T00:00:01.000Z");
+      await queue.saveState({ session: withAgent.toSnapshot(), agentState: "running", toolCalls: [] });
+      // 列前时代快照形状（旧聚合无 mainAgent 键）
+      const noAgent = stateOf("s-noma");
+      expect(noAgent.session.mainAgent).toBeUndefined();
+      await queue.saveState(noAgent);
+      await queue.flush();
+
+      const db = new Database(dbPath, { readonly: true });
+      const rowAgent = db.prepare("SELECT main_agent FROM session_state WHERE session_id = ?").get("s-ma") as {
+        main_agent: string | null;
+      };
+      const rowNoAgent = db.prepare("SELECT main_agent FROM session_state WHERE session_id = ?").get("s-noma") as {
+        main_agent: string | null;
+      };
+      db.close();
+      expect(rowAgent.main_agent).toBe("main-game"); // 携带 → 随首行 INSERT 落列
+      expect(rowNoAgent.main_agent).toBeNull(); // 不携带 → NULL（读取侧 main-session 兑底）
+      await queue.close();
+    } finally {
+      rmSyncWindowsSafe(path.dirname(dbPath));
+    }
+  });
+
+  test("restore 往返：main_agent 列 → rowsToPersistedState 键携带（冷恢复沿用数据源）", async () => {
+    const dbPath = tmpDbPath();
+    try {
+      const queue = new WriteQueue(dbPath);
+      const session = Session.create("s-rt", "2024-01-01T00:00:00.000Z", "default", undefined, "main-game");
+      session.appendUserEntry("往返", "2024-01-01T00:00:01.000Z");
+      await queue.saveState({ session: session.toSnapshot(), agentState: "idle", toolCalls: [] });
+      await queue.flush();
+      const state = await new SqliteSessionRepository(queue).restore("s-rt");
+      expect(state?.session.mainAgent).toBe("main-game"); // 列 → 快照键往返不丢
       await queue.close();
     } finally {
       rmSyncWindowsSafe(path.dirname(dbPath));

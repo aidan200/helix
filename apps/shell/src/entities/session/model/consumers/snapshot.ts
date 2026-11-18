@@ -31,7 +31,7 @@ import type {
   WorkItemDto,
 } from "@helix/protocol";
 import { entrySortKey } from "@helix/protocol"; // T3.1：条目排序基元单源 projection（原本地 entryTimelineKey 同构副本退役）
-import { DEFAULT_MODE_ID } from "@helix/protocol";
+import { DEFAULT_MAIN_AGENT, DEFAULT_MODE_ID } from "@helix/protocol";
 import { lcItem } from "../channel";
 import {
   isMainChannel,
@@ -383,6 +383,8 @@ export function applySnapshotEvent(s: SessionState, event: EventEnvelope, _ts?: 
         // P1 T4 快照 mode 收权：建会话定格值回带（草稿转正/切换/重连共用）；
         // 缺省 = default 兜底（旧 daemon 兼容）——此后无写路径（只读锁定）
         mode: snap.mode ?? DEFAULT_MODE_ID,
+        // mainAgent 绑定批：定格主 agent 收权（同 mode 口径；缺省兜底旧 daemon）
+        mainAgent: snap.mainAgent ?? DEFAULT_MAIN_AGENT,
         agentState: snap.agentState,
         sessionId: snap.sessionId,
         mainInstanceId: mainId, // T10c：主实例 id 习得（kind=main 条目；快照权威）

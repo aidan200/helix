@@ -7,6 +7,7 @@ export const agents = {
   agents: {
     title: "智能体",
     mainTitle: "主会话助手",
+    gameTitle: "游戏主会话",
     subTitle: "SubAgent worker",
     // agent-roster 批：master-detail 左栏两组 + 只读系统派生形态
     groupEditable: "可配置",

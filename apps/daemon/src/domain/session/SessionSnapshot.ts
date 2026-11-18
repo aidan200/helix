@@ -38,6 +38,14 @@ export interface SessionSnapshot {
    */
   readonly mode?: string;
   /**
+   * 会话主 agent（mainAgent 绑定批）：建会话时定格的主实例 profileKind
+   *（草稿建会话链唯一写入口），此后无写路径——快照只读回带（冷恢复
+   * 沿用）。可选——列前时代旧行无值 → 键不携带（读侧按 "main-session"
+   * 兑底，解析归 application 消费单点 resolveMainAgentKind；domain 不持
+   * 协议常量，仅携带原始 string）。
+   */
+  readonly mainAgent?: string;
+  /**
    * 显式会话标题（修复批① 管家建会话死锁链）：createTitledSession 显式
    * 建会话时定格（title 进 meta 列，非首条消息派生），此后无写路径——
    * 快照只读回带，清单读面优先于 deriveTitle（首条消息不覆盖）。可选——

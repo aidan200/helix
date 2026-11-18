@@ -591,6 +591,8 @@ export class WsServerAdapter {
         agentState,
         ...(isDraft ? { draft: true } : {}),
         ...(view?.session.mode !== undefined ? { mode: view.session.mode } : {}),
+        // mainAgent 绑定批：当前会话主 agent 面（additive；与 mode 同构回带）
+        ...(view?.session.mainAgent !== undefined ? { mainAgent: view.session.mainAgent } : {}),
         ...(daemonFreshness !== undefined ? { daemonFreshness } : {}),
       },
     };
