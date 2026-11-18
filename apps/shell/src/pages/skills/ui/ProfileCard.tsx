@@ -17,7 +17,7 @@
  * 显示同构终态（TR-125）：系统三 kind 经 readOnly 传入——开关全渲染置灰
  * （写面只读，daemon set_enabled 拒绝是事实面），模型/推理槽位仍可配。
  */
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type {
   AgentConfigProfileBlock,
   AgentConfigSystemBlock,
@@ -215,6 +215,16 @@ export default function ProfileCard({
 }) {
   const { t } = useI18n();
   const isMain = kind === "main-session";
+  // MCP 折叠批：per-server 展开名集（ProfileCard 单实例换 props 切 kind 不重挂载，
+  // 本地 state 跨 kind 切换自然保留）；缺省 = 空集 → 全部收起（工具行多的痛点面）
+  const [expandedMcp, setExpandedMcp] = useState<ReadonlySet<string>>(new Set());
+  const toggleMcpExpanded = (server: string) =>
+    setExpandedMcp((prev) => {
+      const next = new Set(prev);
+      if (next.has(server)) next.delete(server);
+      else next.add(server);
+      return next;
+    });
   // 单源判别（SYSTEM_AGENT_KINDS.includes；code-review：三字面量比较漂移面收敛）
   const isSystem = isSystemAgentKind(kind);
   const selId = `sel-model-${kind}`;
@@ -349,11 +359,25 @@ export default function ProfileCard({
             const serverTools = (block?.tools ?? []).filter((tool) => tool.name.startsWith(prefix));
             return (
               <div data-mcp-server={server.name} key={server.name}>
-                <div className="ag-row" data-mcp-server-row={server.name}>
-                  <div className="ag-row-main">
-                    <span className="ag-name">{server.name}</span>
-                    <span className="ag-desc">{t("agents.mcpToolCount", { count: server.toolCount ?? serverTools.length })}</span>
-                  </div>
+                {/* 组头 = 折叠钮（MCP 折叠批）：工具行多 → 缺省收起；名称/工具数/
+                    状态徽标/组开关常在（开关与折叠正交——收起也能整组启停） */}
+                <div className="ag-row ag-mcp-head" data-mcp-server-row={server.name}>
+                  <button
+                    type="button"
+                    className="ag-mcp-toggle"
+                    data-mcp-toggle={server.name}
+                    aria-expanded={expandedMcp.has(server.name)}
+                    aria-label={t("agents.mcpCollapseToggle", { server: server.name })}
+                    onClick={() => toggleMcpExpanded(server.name)}
+                  >
+                    <span className={cn("ag-mcp-chev", expandedMcp.has(server.name) && "open")} aria-hidden="true">
+                      <ChevronDown size={14} strokeWidth={1.75} />
+                    </span>
+                    <span className="ag-row-main">
+                      <span className="ag-name">{server.name}</span>
+                      <span className="ag-desc">{t("agents.mcpToolCount", { count: server.toolCount ?? serverTools.length })}</span>
+                    </span>
+                  </button>
                   <span className={cn("mcp-state", server.state === "running" && "mcp-state-ok", server.state === "error" && "mcp-state-err")} data-mcp-state={server.state}>
                     {t(`agents.mcpState.${server.state}`)}
                   </span>
@@ -369,18 +393,19 @@ export default function ProfileCard({
                     onToggle={() => onToggle(kind, "mcp-server", server.name, !server.enabled)}
                   />
                 </div>
-                {serverTools.map((tool) => (
-                  <ToolRow
-                    key={tool.name}
-                    name={tool.name}
-                    displayName={tool.name.slice(prefix.length)}
-                    snippet={tool.snippet}
-                    enabled={tool.enabled}
-                    sub
-                    disabled={writePending || readOnly}
-                    onToggle={() => onToggle(kind, "tool", tool.name, !tool.enabled)}
-                  />
-                ))}
+                {expandedMcp.has(server.name) &&
+                  serverTools.map((tool) => (
+                    <ToolRow
+                      key={tool.name}
+                      name={tool.name}
+                      displayName={tool.name.slice(prefix.length)}
+                      snippet={tool.snippet}
+                      enabled={tool.enabled}
+                      sub
+                      disabled={writePending || readOnly}
+                      onToggle={() => onToggle(kind, "tool", tool.name, !tool.enabled)}
+                    />
+                  ))}
               </div>
             );
           })

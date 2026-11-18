@@ -100,6 +100,27 @@
 /* MCP 服务组内工具行（server 级配置面批）：前缀缩进 + 弱化分隔线 */
 .ag-row-sub { padding-left: 18px; }
 .ag-row-sub .ag-name { color: var(--text-muted); font-size: var(--text-cap); }
+
+/* ── MCP 折叠批：组头折叠钮（折叠钮 + 常驻右翼：状态徽标/组开关）──
+   零新组件族：钮载体复用 ag-row 行语言，chevron 复用 sel-chev 图标语义；
+   动效仅 transform/opacity，honor prefers-reduced-motion。 */
+.ag-mcp-head { cursor: default; }
+.ag-mcp-toggle {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;
+  padding: 2px 4px; margin: 0 -4px; border: none; border-radius: 6px;
+  background: transparent; cursor: pointer; text-align: left;
+  color: inherit; font: inherit;
+}
+.ag-mcp-toggle:hover { background: var(--bg-hover); }
+.ag-mcp-toggle:focus-visible {
+  outline: none; box-shadow: var(--glow-cyan);
+  border-color: rgb(var(--accent-rgb) / 0.45);
+}
+.ag-mcp-chev {
+  display: inline-flex; color: var(--text-dim); flex-shrink: 0;
+  transition: transform 0.15s;
+}
+.ag-mcp-chev.open { transform: rotate(180deg); }
 .ag-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; }
 .ag-name {
   font-family: var(--font-mono); font-size: var(--text-main);
@@ -194,6 +215,7 @@
 /* reduced-motion（tokens.md 11 节：动效全 honor） */
 @media (prefers-reduced-motion: reduce) {
   .ag-skel-bar::after { animation: none; }
+  .ag-mcp-chev { transition: none; }
 }
 
 /* base prompt 批：查看区头部行（组标签左 + ghost 查看钮右；trace 页

@@ -32,6 +32,7 @@ export const agents = {
     mcpLabel: "MCP Servers",
     mcpEmpty: "No MCP server connected (add one in Settings)",
     mcpToolCount: "{count} tools",
+    mcpCollapseToggle: "Expand/collapse {server} tool list",
     mcpOffChip: "Group off",
     mcpState: {
       idle: "Idle",

@@ -430,6 +430,8 @@ describe("智能体页组件（M6 T4）", () => {
     const allToolRows = [...orchCard.querySelectorAll("[data-tool-row]")];
     const outsideMcp = allToolRows.filter((r) => r.closest("[data-mcp-server]") === null);
     expect(outsideMcp.every((r) => !r.getAttribute("data-tool-row")!.includes("__"))).toBe(true);
+    // MCP 折叠批：展开后工具行才在 DOM（置灰断言仍在——readOnly 形态不变）
+    act(() => fireEvent.click(orchCard.querySelector('[data-mcp-toggle="shadcn"]')!));
     const mcpToolSwitch = orchCard.querySelector('[data-switch="shadcn__button"]') as HTMLButtonElement;
     expect(mcpToolSwitch).not.toBeNull();
     expect(mcpToolSwitch.disabled).toBe(true);
@@ -1120,9 +1122,14 @@ describe("智能体页 MCP 服务分组区（server 级配置面）", () => {
     ui();
     act(() => feedList());
     expect(document.querySelector('[data-tool-row="bash"]')).not.toBeNull();
-    // server 行（徽标 + 工具数）
+    // MCP 折叠批：缺省收起——工具行不渲染，组头（徽标+工具数+折叠钮）常在
     expect(document.querySelector('[data-mcp-server-row="fake"]')).not.toBeNull();
     expect(document.querySelector('[data-mcp-server-row="fake"] [data-mcp-state]')?.textContent).toBe("运行中");
+    expect(document.querySelector('[data-tool-row="fake__echo"]')).toBeNull();
+    const toggle = document.querySelector('[data-mcp-toggle="fake"]') as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => fireEvent.click(toggle));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
     // 组内工具行：data 属性用全名，显示名去前缀
     const echoRow = document.querySelector('[data-tool-row="fake__echo"]');
     expect(echoRow?.textContent).toContain("echo");
@@ -1142,6 +1149,8 @@ describe("智能体页 MCP 服务分组区（server 级配置面）", () => {
     expect(mock.sentSetEnabled.at(-1)).toMatchObject({ profileKind: "main-session", resourceType: "mcp-server", name: "fake", enabled: false });
     // 单飞纪律：pending 非空全页开关禁用——skipped 回执定向清后再点工具行开关
     act(() => feedSetResult({ status: "skipped", reason: "test-clear" }));
+    // MCP 折叠批：收起态下工具行不在 DOM——先展开再点（折叠与开关正交：收起也能组级启停）
+    act(() => fireEvent.click(document.querySelector('[data-mcp-toggle="fake"]')!));
     fireEvent.click(document.querySelector('[data-tool-row="fake__ping"] [data-switch="fake__ping"]')!);
     expect(mock.sentSetEnabled.at(-1)).toMatchObject({ profileKind: "main-session", resourceType: "tool", name: "fake__ping", enabled: false });
   });
@@ -1170,6 +1179,26 @@ describe("智能体页 MCP 服务分组区（server 级配置面）", () => {
     // SUB_BLOCK 无 mcpServers → 空态提示 + 无 server 行
     expect(document.querySelector("[data-mcp-empty]")?.textContent).toContain("未接入 MCP server");
     expect(document.querySelector('[data-mcp-server-row="fake"]')).toBeNull();
+  });
+
+  it("⑤ MCP 折叠批：缺省收起；展开/收起往返；展开态跨 kind 切换保留（同实例换 props 不重挂载）", async () => {
+    ui();
+    act(() => feedList());
+    // 缺省收起（工具行多的痛点面）
+    expect(document.querySelector('[data-tool-row="fake__echo"]')).toBeNull();
+    // 展开 → 收起往返
+    act(() => fireEvent.click(document.querySelector('[data-mcp-toggle="fake"]')!));
+    expect(document.querySelector('[data-tool-row="fake__echo"]')).not.toBeNull();
+    act(() => fireEvent.click(document.querySelector('[data-mcp-toggle="fake"]')!));
+    expect(document.querySelector('[data-tool-row="fake__echo"]')).toBeNull();
+    // 再展开后切 kind：ProfileCard 单实例换 props，本地折叠态自然保留
+    act(() => fireEvent.click(document.querySelector('[data-mcp-toggle="fake"]')!));
+    act(() => selectAgent("main-game"));
+    expect(document.querySelector('[data-agent-card="main-game"]')).not.toBeNull();
+    // main-game 卡无 fake server（MAIN_BLOCK_GAME 无 mcpServers）→ 空态；切回 main-session 仍展开
+    act(() => selectAgent("main-session"));
+    expect(document.querySelector('[data-agent-card="main-session"]')).not.toBeNull();
+    expect(document.querySelector('[data-tool-row="fake__echo"]')).not.toBeNull();
   });
 });
 

@@ -107,8 +107,9 @@ describe("ProfileCard · MCP 归属（工具组 vs server 组）", () => {
 
   it("归属按 server 前缀判（非裸 includes \"__\"）：无归属的 __ 工具不丢行", () => {
     const { container } = renderMcp();
-    // MCP 归属行在 server 组
+    // MCP 归属行在 server 组（MCP 折叠批：组头常在，展开后才见工具行）
     expect(container.querySelector('[data-mcp-server="codegraph"] [data-mcp-server-row]')).not.toBeNull();
+    fireEvent.click(container.querySelector('[data-mcp-toggle="codegraph"]')!);
     // 工具组：含普通工具 + 名字带 __ 但无 server 归属的工具（旧实现会被 includes("__") 吞掉）
     expect(container.querySelector('[data-tool-row="bash"]')).not.toBeNull();
     expect(container.querySelector('[data-tool-row="my_tool__v2"]')).not.toBeNull();

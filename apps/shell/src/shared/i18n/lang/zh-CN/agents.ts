@@ -30,6 +30,7 @@ export const agents = {
     mcpLabel: "MCP 服务",
     mcpEmpty: "未接入 MCP server（在设置页添加后自动出现）",
     mcpToolCount: "{count} 个工具",
+    mcpCollapseToggle: "展开/收起 {server} 工具列表",
     mcpOffChip: "整组关闭",
     mcpState: {
       idle: "空闲",
