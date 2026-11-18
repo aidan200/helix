@@ -55,6 +55,7 @@ import type {
   AgentBasePromptGetResultEvent,
   AgentSkillContentGetResultEvent,
   AgentSkillCreateResultEvent,
+  AgentSkillRemoveResultEvent,
   AgentStewardProfileGetResultEvent,
   AgentFailedEvent,
   AgentInstantiatedEvent,
@@ -328,6 +329,7 @@ export type EventEnvelope =
   | AgentBasePromptGetResultEvent
   | AgentSkillContentGetResultEvent
   | AgentSkillCreateResultEvent
+  | AgentSkillRemoveResultEvent
   | AgentStewardProfileGetResultEvent
   | WebStatusResultEvent
   | WebStopResultEvent
@@ -501,6 +503,7 @@ export const EVENT_TYPES = [
   "agent.base_prompt.get.result",
   "agent.skill_content.get.result",
   "agent.skill.create.result",
+  "agent.skill.remove.result",
   // 管家公民权批：管家只读档案回执（点对点）
   "agent.steward_profile.get.result",
   "web.status.result",
@@ -725,6 +728,7 @@ export const EVENT_CHANNELS = {
   "agent.base_prompt.get.result": "agent",
   "agent.skill_content.get.result": "agent",
   "agent.skill.create.result": "agent",
+  "agent.skill.remove.result": "agent",
   "agent.steward_profile.get.result": "agent",
   "web.status.result": "web",
   "web.stop.result": "web",

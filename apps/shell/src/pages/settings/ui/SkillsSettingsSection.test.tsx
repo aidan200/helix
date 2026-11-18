@@ -26,13 +26,15 @@ import { stripFrontmatter, mergeUserSkillRows } from "./SkillsSettingsSection";
 
 vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
   const orig = await importOriginal<typeof import("@/entities/session/SessionContext")>();
+  // sendAgentConfigList 模块级稳定引用（effect deps 稳定——mock 每渲染新闭包会致重拉风暴）
+  const stableSendList = () => {
+    mock.sentList += 1;
+    return true;
+  };
   return {
     ...orig,
     useSession: () => ({
-      sendAgentConfigList: () => {
-        mock.sentList += 1;
-        return true;
-      },
+      sendAgentConfigList: stableSendList,
       sendAgentSkillContentGet: (call: { name: string }) => {
         mock.sentContentGet.push(call.name);
         return mock.contentGetOk;
@@ -40,6 +42,10 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
       sendAgentSkillCreate: (call: { content: string }) => {
         mock.sentCreate.push(call.content);
         return mock.createSendOk;
+      },
+      sendAgentSkillRemove: (call: { name: string }) => {
+        mock.sentRemove.push(call.name);
+        return mock.removeSendOk;
       },
       subscribeAgentConfigFrames: (listener: (frame: EventEnvelope) => void) => {
         mock.listener = listener;
@@ -53,6 +59,10 @@ const mock = vi.hoisted(() => ({
   sentList: 0,
   sentContentGet: [] as string[],
   sentCreate: [] as string[],
+  /** skills 删除批：删除命令发送面。 */
+  sentRemove: [] as string[],
+  /** remove 命令 send 开关（send false 在途不置）。 */
+  removeSendOk: true,
   /** create 命令 send 开关（code-review H10：send false 在途不置）——缺省 true。 */
   createSendOk: true,
   /** content.get 命令 send 开关（code-review M：onToggleContent 在途不置）。 */
@@ -70,8 +80,10 @@ afterEach(() => {
   mock.sentList = 0;
   mock.sentContentGet = [];
   mock.sentCreate = [];
+  mock.sentRemove = [];
   mock.createSendOk = true;
   mock.contentGetOk = true;
+  mock.removeSendOk = true;
 });
 
 const listPayload: AgentConfigListResultPayload = {
@@ -409,5 +421,63 @@ describe("TR-173：pending 集镜像 ref 翻转走 markPending 包装（禁渲�
     expect(src).not.toMatch(/^\s*pendingRef\.current\s*=\s*pending\s*;?\s*$/m);
     expect(src).toMatch(/markPending/);
     expect(src).toMatch(/pendingRef\.current\s*=\s*value/);
+  });
+});
+
+describe("SkillsSettingsSection 删除流（skills 删除批：两击确认 + 回执收口）", () => {
+  it("⑧ 两击确认：首击 armed（danger 红 + 确认删除文案）不发命令；二击发 agent.skill.remove → applied → 清在途 + 重拉 list", async () => {
+    mount();
+    mock.listener(frameOf("agent.config.list.result", listPayload));
+    await waitFor(() => {
+      expect(document.querySelector('[data-skill-delete="hello-skill"]')).not.toBeNull();
+    });
+    const delBtn = document.querySelector('[data-skill-delete="hello-skill"]') as HTMLButtonElement;
+    // 首击：armed 态（文案翻转，不发命令）
+    act(() => fireEvent.click(delBtn));
+    expect(delBtn.textContent).toContain("确认删除");
+    expect(mock.sentRemove).toEqual([]);
+    // 二击：发命令 + 在途 loading
+    act(() => fireEvent.click(delBtn));
+    expect(mock.sentRemove).toEqual(["hello-skill"]);
+    expect((document.querySelector('[data-skill-delete="hello-skill"]') as HTMLButtonElement).disabled).toBe(true);
+    // applied 回执 → 重拉 list + 在途清（钮恢复）
+    mock.listener(frameOf("agent.skill.remove.result", { status: "applied", name: "hello-skill" }));
+    await waitFor(() => {
+      expect(mock.sentList).toBe(2); // 进分区 1 + applied 重拉 1
+    });
+    expect((document.querySelector('[data-skill-delete="hello-skill"]') as HTMLButtonElement | null)?.disabled ?? false).toBe(false);
+  });
+
+  it("⑨ skipped(dir-not-empty) → 行内错误文案；在途清不永锁", async () => {
+    mount();
+    mock.listener(frameOf("agent.config.list.result", listPayload));
+    await waitFor(() => {
+      expect(document.querySelector('[data-skill-delete="hello-skill"]')).not.toBeNull();
+    });
+    act(() => fireEvent.click(document.querySelector('[data-skill-delete="hello-skill"]')!));
+    act(() => fireEvent.click(document.querySelector('[data-skill-delete="hello-skill"]')!));
+    expect(mock.sentRemove).toEqual(["hello-skill"]);
+    mock.listener(frameOf("agent.skill.remove.result", { status: "skipped", reason: "dir-not-empty" }));
+    await waitFor(() => {
+      expect(document.querySelector("[data-skill-remove-error]")?.textContent).toContain("SKILL.md 以外文件");
+    });
+    // 不重拉（无变化）+ 在途已清
+    expect(mock.sentList).toBe(1);
+    expect((document.querySelector('[data-skill-delete="hello-skill"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("⑩ send false（未连接）：不发命令不清在途 + 行内错误（TR-168 返回值必消费）", async () => {
+    mount();
+    mock.listener(frameOf("agent.config.list.result", listPayload));
+    await waitFor(() => {
+      expect(document.querySelector('[data-skill-delete="hello-skill"]')).not.toBeNull();
+    });
+    mock.removeSendOk = false;
+    act(() => fireEvent.click(document.querySelector('[data-skill-delete="hello-skill"]')!));
+    act(() => fireEvent.click(document.querySelector('[data-skill-delete="hello-skill"]')!));
+    expect(mock.sentRemove).toEqual(["hello-skill"]); // 构造器仍被调（mock 记录）但 send 返回 false
+    // 在途不置（钮可再点）+ 行内错误交代
+    expect((document.querySelector('[data-skill-delete="hello-skill"]') as HTMLButtonElement).disabled).toBe(false);
+    expect(document.querySelector("[data-skill-remove-error]")?.textContent).toContain("未连接 daemon");
   });
 });

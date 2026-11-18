@@ -42,6 +42,7 @@ import type {
   AgentConfigSystemBlock,
   AgentSkillContentGetResultEvent,
   AgentSkillCreateResultEvent,
+  AgentSkillRemoveResultEvent,
 } from "@helix/protocol";
 import { PROTOCOL_VERSION, SYSTEM_SESSION_ID } from "@helix/protocol";
 import type { McpServerRuntimeState } from "@helix/protocol";
@@ -321,6 +322,58 @@ export function handleAgentSkillCreate(ctx: ResourceCommandContext): void {
       ctx.sendNow(sender, frame);
     })
     .catch((err) => reportInternalFailure(ctx, err, "skill 创建写面失败"));
+}
+
+/**
+ * agent.skill.remove（skills 删除批）：用户级技能删除写面——按名删
+ *（daemon 权威校验：仅 user 层可删 / 扫描全集内存在 / 名字安全），applied
+ * 后同步清六 kind 启停差异行（脏行不残留）。skipped 四因码：not-found /
+ * builtin-immutable / invalid-name / dir-not-empty。applied 无广播——扫描
+ * 现拍，前端重拉 agent.config.list 即见。未装配（stub rig）→ skipped 防御。
+ * 点对点回执。
+ */
+export function handleAgentSkillRemove(ctx: ResourceCommandContext): void {
+  const sender = ctx.ws.data.sender ?? ctx.rawSender();
+  const name = ctx.payload.name;
+  if (typeof name !== "string" || name.length === 0) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.name 应为非空技能名字符串");
+  }
+  const remove = ctx.skillRemoveOf;
+  if (remove === undefined) {
+    const frame: AgentSkillRemoveResultEvent = {
+      v: PROTOCOL_VERSION,
+      sessionId: SYSTEM_SESSION_ID,
+      channel: "agent",
+      type: "agent.skill.remove.result",
+      payload: { status: "skipped", reason: "not-found" },
+    };
+    ctx.sendNow(sender, frame);
+    return;
+  }
+  remove(name)
+    .then(async (outcome) => {
+      // applied 后同步清启停差异行（未注入清理面 = 跳过；清理失败不回滚
+      // 删除——目录已删是事实源，脏行待下次 toggle 自然收敛）
+      if (outcome.status === "applied" && ctx.skillStateCleanupOf !== undefined) {
+        try {
+          await ctx.skillStateCleanupOf(name);
+        } catch {
+          /* 差异行清理失败不阻塞回执 */
+        }
+      }
+      const frame: AgentSkillRemoveResultEvent = {
+        v: PROTOCOL_VERSION,
+        sessionId: SYSTEM_SESSION_ID, // 全局命令：会话无关（agent.skill.create 同构）
+        channel: "agent",
+        type: "agent.skill.remove.result",
+        payload:
+          outcome.status === "applied"
+            ? { status: "applied", name: outcome.name }
+            : { status: "skipped", reason: outcome.reason },
+      };
+      ctx.sendNow(sender, frame);
+    })
+    .catch((err) => reportInternalFailure(ctx, err, "skill 删除写面失败"));
 }
 
 /** agent.config.set_enabled（全局写面）：四路径回执 + applied 广播。 */

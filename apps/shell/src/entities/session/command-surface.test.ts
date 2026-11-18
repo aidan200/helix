@@ -24,6 +24,7 @@ describe("LISTEN_SURFACE.subscribeAgentConfigFrames", () => {
     expect(match("agent.base_prompt.get.result")).toBe(true);
     expect(match("agent.skill_content.get.result")).toBe(true);
     expect(match("agent.skill.create.result")).toBe(true); // skills 添加批
+    expect(match("agent.skill.remove.result")).toBe(true); // skills 删除批
     expect(match("agent.steward_profile.get.result")).toBe(true); // 管家公民权批
   });
 

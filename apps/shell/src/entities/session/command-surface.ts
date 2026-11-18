@@ -91,6 +91,7 @@ export const LISTEN_SURFACE = {
       type === "agent.base_prompt.get.result" ||
       type === "agent.skill_content.get.result" ||
       type === "agent.skill.create.result" ||
+      type === "agent.skill.remove.result" ||
       type === "agent.steward_profile.get.result" ||
       type === "connection.error",
   },

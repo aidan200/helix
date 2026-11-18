@@ -64,6 +64,11 @@ export type SkillCreateOutcome =
   | { readonly status: "applied"; readonly name: string }
   | { readonly status: "skipped"; readonly reason: "invalid-name" | "missing-description" | "already-exists" | "bad-frontmatter" };
 
+/** 技能删除写面回执（skills 删除批）：applied / skipped（原因码）。 */
+export type SkillRemoveOutcome =
+  | { readonly status: "applied"; readonly name: string }
+  | { readonly status: "skipped"; readonly reason: "not-found" | "builtin-immutable" | "invalid-name" | "dir-not-empty" };
+
 export interface SkillSourcePort {
   /** 扫描双源目录（每次调用现扫——不缓存，与文件系统现状一致）。 */
   scan(): Promise<SkillScanResult>;
@@ -74,4 +79,11 @@ export interface SkillSourcePort {
    * → 落盘 <userSkillsDir>/<name>/SKILL.md。skipped 不落盘。
    */
   createSkill(content: string): Promise<SkillCreateOutcome>;
+  /**
+   * 删除用户级技能（skills 删除批）：按名删 <userSkillsDir>/<name>/ 目录
+   *（含 SKILL.md 与伴生文件）。daemon 权威校验：名字安全 / 扫描全集同名
+   * 必须是 user 层（builtin 恒拒）。调用方负责同步清理启停差异行
+   * （ResourceStatePort.deleteSkillState）——本端口不感知启停面。
+   */
+  removeSkill(name: string): Promise<SkillRemoveOutcome>;
 }

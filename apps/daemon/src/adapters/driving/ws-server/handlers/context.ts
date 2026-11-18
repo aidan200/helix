@@ -313,6 +313,19 @@ export interface ResourceCommandContext {
    * agent.skill.create 写面用。可选：未注入（stub rig）→ skipped 防御。
    */
   readonly skillCreateOf?: (content: string) => Promise<import("../../../../application/ports/outbound/SkillSourcePort").SkillCreateOutcome>;
+  /**
+   * 用户级技能删除写面（skills 删除批）：技能名 → SkillRemoveOutcome
+   *（applied { name } / skipped { reason }；SkillScanner 权威校验与目录删除）。
+   * 组合根窄函数注入（driving 不 import driven，skillCreateOf 同法）；
+   * agent.skill.remove 写面用。可选：未注入（stub rig）→ skipped 防御。
+   */
+  readonly skillRemoveOf?: (name: string) => Promise<import("../../../../application/ports/outbound/SkillSourcePort").SkillRemoveOutcome>;
+  /**
+   * 技能启停差异行清理面（skills 删除批）：删除 applied 后同步清六 kind
+   * 的 skill 差异行（ResourceStatePort.deleteSkillState 窄闭包）。可选：
+   * 未注入（stub rig）→ 跳过清理（无启停面可清）。
+   */
+  readonly skillStateCleanupOf?: (name: string) => Promise<void>;
   /** 事件流（applied → agent.config.changed 广播）。 */
   readonly events: EventStream;
   /** 命令错误回执（语义 = WsServerAdapter.commandError）。 */

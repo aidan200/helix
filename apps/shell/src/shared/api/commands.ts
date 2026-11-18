@@ -17,6 +17,7 @@ export { agentKillCommand, agentSubscribeCommand,
   agentUnsubscribeCommand, agentConfigListCommand,
   agentConfigSetEnabledCommand, agentBasePromptGetCommand,
   agentSkillContentGetCommand, agentSkillCreateCommand,
+  agentSkillRemoveCommand,
   agentStewardProfileGetCommand } from "./commands/agent";
 export { sessionSubscribeCommand, sessionUnsubscribeCommand,
   sessionListCommand, sessionDeleteCommand, sessionLoadHistoryCommand,

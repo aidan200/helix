@@ -119,7 +119,7 @@ import {
   handleKgNodeSupersede,
   handleKgNodeUpdate,
 } from "./handlers/kg";
-import { handleAgentBasePromptGet, handleAgentConfigList, handleAgentConfigSetEnabled, handleAgentSkillContentGet, handleAgentSkillCreate } from "./handlers/resource";
+import { handleAgentBasePromptGet, handleAgentConfigList, handleAgentConfigSetEnabled, handleAgentSkillContentGet, handleAgentSkillCreate, handleAgentSkillRemove } from "./handlers/resource";
 import { handleWebStart, handleWebStatus, handleWebStop } from "./handlers/web";
 import { handleSttStreamChunk, handleSttStreamFinish, handleSttStreamStart, handleSttStreamStop, handleSttTranscribe } from "./handlers/stt";
 import {
@@ -797,6 +797,9 @@ export class WsServerAdapter {
       // ── skills 添加批（settings skills 分区创建写面；两渠道统一全文入参）──
       case "agent.skill.create":
         return handleAgentSkillCreate(this.contexts.resourceContext(ws, type, payload));
+      // ── skills 删除批（settings skills 分区删除写面；按名删 + 差异行清理）──
+      case "agent.skill.remove":
+        return handleAgentSkillRemove(this.contexts.resourceContext(ws, type, payload));
       // ── 管家公民权批（agent 页管家只读档案；回挂 steward handler 族——
       //    服务面在 StewardService，回执帧挂 agent 通道）──
       case "agent.steward_profile.get":

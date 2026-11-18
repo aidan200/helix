@@ -93,6 +93,12 @@ export type WriteJob =
       readonly resourceType: string;
     }
   | {
+      /** 删除技能的全部启停差异行（skills 删除批：按名删 resource_type='skill' 、
+       *  跨全部 profile_kind——脏行不残留，重建同名技能不复活旧启停位）。 */
+      readonly kind: "deleteSkillState";
+      readonly name: string;
+    }
+  | {
       /** model 槽位原子替换（先清该 kind 全部 model 行再插入新行，
        *  enabled 恒 1——model 型行不承载启停语义，删除行 = 未设）。 */
       readonly kind: "modelSlot";

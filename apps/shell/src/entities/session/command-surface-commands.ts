@@ -16,6 +16,7 @@ import type {
   AgentSkillContentGetPayload,
   AuthCredentialType,
   AgentSkillCreatePayload,
+  AgentSkillRemovePayload,
   AgentConfigSetEnabledPayload,
   CodeReviewCreatePayload,
   CommandEnvelope,
@@ -92,6 +93,7 @@ import {
   agentKillCommand,
   agentSkillContentGetCommand,
   agentSkillCreateCommand,
+  agentSkillRemoveCommand,
   agentConfigListCommand,
   agentConfigSetEnabledCommand,
   agentSubscribeCommand,
@@ -903,6 +905,12 @@ export const COMMAND_SURFACE = {
  *  同一转发链；applied 后页面重拉 agent.config.list 收口）。 */
   sendAgentSkillCreate: (deps) =>
     (payload: AgentSkillCreatePayload) => deps.send(agentSkillCreateCommand(payload)),
+  /** 发送 agent.skill.remove（skills 删除批：用户级技能删除写面；按名删
+ *  + daemon 同步清六 kind 差异行；回执 agent.skill.remove.result 点对点，
+ *  经 subscribeAgentConfigFrames 同一转发链；applied 后页面重拉
+ *  agent.config.list 收口）。 */
+  sendAgentSkillRemove: (deps) =>
+    (payload: AgentSkillRemovePayload) => deps.send(agentSkillRemoveCommand(payload)),
   /** 发送 agent.steward_profile.get（管家公民权批：agent 页管家只读档案
    *  读面；零载荷；回执 agent.steward_profile.get.result 点对点，经
    *  subscribeAgentConfigFrames 同一转发链到页面 reducer）。 */

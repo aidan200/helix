@@ -21,6 +21,8 @@ import type {
   AgentSkillContentGetPayload,
   AgentSkillCreateCommand,
   AgentSkillCreatePayload,
+  AgentSkillRemoveCommand,
+  AgentSkillRemovePayload,
   AgentStewardProfileGetCommand,
 } from "@helix/protocol";
 
@@ -72,6 +74,13 @@ export function agentSkillContentGetCommand(payload: AgentSkillContentGetPayload
  *  入参 = SKILL.md 全文统一形态；回执 = agent.skill.create.result 点对点）。 */
 export function agentSkillCreateCommand(payload: AgentSkillCreatePayload): AgentSkillCreateCommand {
   return { v: PROTOCOL_VERSION, type: "agent.skill.create", payload };
+}
+
+/** agent.skill.remove：用户级技能删除写面（skills 删除批；全局命令；
+ *  按名删；回执 = agent.skill.remove.result 点对点——applied 后目录消失
+ *  与六 kind 差异行清理，前端重拉 agent.config.list 收口）。 */
+export function agentSkillRemoveCommand(payload: AgentSkillRemovePayload): AgentSkillRemoveCommand {
+  return { v: PROTOCOL_VERSION, type: "agent.skill.remove", payload };
 }
 
 /** agent.steward_profile.get：管家只读档案读面（管家公民权批；全局命令；

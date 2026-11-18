@@ -420,6 +420,30 @@ export interface AgentSkillCreateResultEvent extends EventFrame<AgentSkillCreate
   type: "agent.skill.create.result";
 }
 
+/**
+ * agent.skill.remove.result 载荷：用户级技能删除写面回执（点对点；真判别
+ * 联合同 create——applied 必带 name、skipped 必带 reason）。
+ */
+export type AgentSkillRemoveResultPayload =
+  | {
+      status: "applied";
+      /** 已删除的目录名回显（applied 必带）。 */
+      name: string;
+    }
+  | {
+      status: "skipped";
+      /** 不删除；原因码：not-found（扫描全集无同名 user 技能）/ builtin-immutable
+       *  （builtin 层产品不可删改）/ invalid-name（名字不安全）/ dir-not-empty
+       *  （目录含 SKILL.md 以外文件——用户手放物料，保守拒删人工处置）。 */
+      reason: string;
+    };
+
+/** agent.skill.remove.result：用户级技能删除写面回执（点对点；信封 sessionId = SYSTEM_SESSION_ID）。 */
+export interface AgentSkillRemoveResultEvent extends EventFrame<AgentSkillRemoveResultPayload> {
+  channel?: "agent";
+  type: "agent.skill.remove.result";
+}
+
 // ── 管家公民权批：agent.steward_profile.get.result（管家只读档案回执）──
 
 /**

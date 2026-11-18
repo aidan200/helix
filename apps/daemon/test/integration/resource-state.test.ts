@@ -173,3 +173,34 @@ describe("ResourceStateStore（resource_state 表，WriteQueue 单写通道）",
     }
   });
 });
+
+describe("ResourceStateStore.deleteSkillState（skills 删除批：跨 kind 按名清差异行）", () => {
+  test("⑤ 删除技能名全部 skill 差异行（六 kind），不碰他技能/他类型行", async () => {
+    const home = tmpHome();
+    const dbPath = createPaths(home).dbPath();
+    const queue = new WriteQueue(dbPath);
+    const store = new ResourceStateStore(queue);
+    try {
+      // 三个技能 × 两个 kind 的 skill 差异行 + 一个 tool 行 + 一个 skill 同名 tool 之外的行
+      const kinds = ["main-session", "main-game", "subagent-worker"] as const;
+      for (const k of kinds) {
+        await store.upsert(k, "skill", "gone", true);
+        await store.upsert(k, "skill", "keep", true);
+        await store.upsert(k, "tool", "bash", true);
+      }
+      await store.deleteSkillState("gone");
+      // gone 行全清（跨 kind）；keep skill 行、tool 行原样
+      for (const k of kinds) {
+        expect(store.get(k, "skill", "gone")).toBeUndefined();
+        expect(store.get(k, "skill", "keep")).toBeDefined();
+        expect(store.get(k, "tool", "bash")).toBeDefined();
+      }
+      // 幂等：再删不炸
+      await store.deleteSkillState("gone");
+      expect(store.get("main-session", "skill", "gone")).toBeUndefined();
+    } finally {
+      await queue.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

@@ -445,6 +445,16 @@ export const chat = {
           "already-exists": "同名技能已存在（~/.helix/skills 下冲突）",
           "bad-frontmatter": "SKILL.md 需以 --- frontmatter 块开头（含 name 与 description）",
         },
+        /** skills 删除批：两击确认文案 + 四因码行内交代。 */
+        delete: "删除",
+        deleteConfirm: "确认删除",
+        removing: "删除中…",
+        removeFail: {
+          "not-found": "技能不存在（可能已被删除，刷新后即不见）",
+          "builtin-immutable": "内置技能不可删除",
+          "invalid-name": "技能名不合法",
+          "dir-not-empty": "目录含 SKILL.md 以外文件——请手动确认后删除（技能目录 ~/.helix/skills）",
+        },
       },
       mcp: {
         title: "MCP Server",

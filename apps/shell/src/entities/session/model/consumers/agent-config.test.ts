@@ -39,6 +39,7 @@ describe("agent-config 拓扑级消费者（M6 T4 真消费）", () => {
       "agent.base_prompt.get.result",
       "agent.skill_content.get.result",
       "agent.skill.create.result",
+      "agent.skill.remove.result",
       "agent.steward_profile.get.result",
     ]);
     for (const type of AGENT_CONFIG_EVENT_TYPES) {

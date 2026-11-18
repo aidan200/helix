@@ -28,7 +28,8 @@ import type { AgentConfigListResultPayload, EventEnvelope } from "@helix/protoco
 import { useSession } from "@/entities/session/SessionContext";
 import { useI18n } from "@/shared/i18n";
 import { cn } from "@/shared/lib/cn";
-import { FilePlus, Plus } from "lucide-react";
+import { FilePlus, Plus, Trash2 } from "lucide-react";
+import { useArmedConfirm } from "./settings-hooks";
 /** 卡头/提交钮图标统一拖参（项目全局部件 strokeWidth=1.75 + 装饰性图标 aria-hidden）。 */
 const ICON_PROPS = { size: 14, strokeWidth: 1.75, "aria-hidden": true } as const;
 
@@ -49,6 +50,14 @@ const SKILL_CREATE_FAIL_REASONS: ReadonlySet<string> = new Set([
   "missing-description",
   "already-exists",
   "bad-frontmatter",
+]);
+
+/** removeFail 文案已覆盖的 reason 码（skills 删除批四因码）；同上回落策略。 */
+const SKILL_REMOVE_FAIL_REASONS: ReadonlySet<string> = new Set([
+  "not-found",
+  "builtin-immutable",
+  "invalid-name",
+  "dir-not-empty",
 ]);
 
 /** 剥离 SKILL.md frontmatter（--- 块）：正文 md 渲染只消费文档体。 */
@@ -138,7 +147,9 @@ function SkillDoc({ text }: { text: string }) {
 
 const SkillsSettingsSection = function SkillsSettingsSection() {
   const { t } = useI18n();
-  const { sendAgentConfigList, sendAgentSkillContentGet, sendAgentSkillCreate, subscribeAgentConfigFrames } = useSession();
+  const { sendAgentConfigList, sendAgentSkillContentGet, sendAgentSkillCreate, sendAgentSkillRemove, subscribeAgentConfigFrames } = useSession();
+  // 两段式删除（skills 删除批）：首击 armed（2.5s 复原），二击执行（MCP 分区同构）
+  const { armed: armedDelete, confirm: confirmDelete } = useArmedConfirm();
 
   const [skills, setSkills] = useState<readonly UserSkillRow[] | null>(null);
   /** skill 正文缓存（技能名 → 剥离 frontmatter 后的 md 正文；同名跨 kind 同文）。 */
@@ -168,6 +179,16 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
   const markAddPending = (v: boolean): void => {
     addPendingRef.current = v;
     setAddPending(v);
+  };
+  /** 删除在途名集（skills 删除批；镜像 ref 镜像镜像 eager 变体，TR-173）——
+ *  删除钮 loading + connection.error 单飞门控判据。 */
+  const [removePending, setRemovePending] = useState<ReadonlySet<string>>(new Set());
+  const removePendingRef = useRef<ReadonlySet<string>>(new Set());
+  const markRemovePending = (name: string): void => {
+    const next = new Set(removePendingRef.current);
+    next.add(name);
+    removePendingRef.current = next;
+    setRemovePending(next);
   };
   /** pending 集镜像（eager：以上一值为基算新值，ref 即最新态无窗口）。 */
   const pendingRef = useRef<ReadonlySet<string>>(pending);
@@ -230,6 +251,37 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
           }
           return;
         }
+        if (frame.type === "agent.skill.remove.result") {
+          const payload = frame.payload as { status: string; name?: string; reason?: string };
+          // 清在途：skipped 回执不携带 name（协议真判别联合），按在途集全清
+          // （本组件单飞——同一时刻至多一个删除在途，全清 = 精准清）
+          const removed = payload.status === "applied" ? (payload.name ?? "") : "";
+          removePendingRef.current = new Set();
+          setRemovePending(new Set());
+          if (payload.status === "applied") {
+            // 删除成功：重拉清单（扫描现拍即不见，无广播）+ 收起正文展开态
+            // + 弃正文缓存（同名重建不复活旧正文）
+            if (open === removed) setOpen(null);
+            setContents((prev) => {
+              const next = { ...prev };
+              delete next[removed];
+              return next;
+            });
+            sendAgentConfigList();
+          } else {
+            // skipped 四因码：not-found / builtin-immutable / invalid-name /
+            // dir-not-empty → 行内文案（本列表只 user 层，builtin-immutable/
+            // invalid-name 理论不可达；dir-not-empty 有真实场景）；未知码回落
+            // generic（不渲染裸 i18n key）
+            const reason = payload.reason ?? "not-found";
+            setContentError(
+              SKILL_REMOVE_FAIL_REASONS.has(reason)
+                ? t(`chat.settings.skills.removeFail.${reason}`)
+                : t("chat.settings.skills.requestFailed", { message: reason }),
+            );
+          }
+          return;
+        }
         if (frame.type === "connection.error") {
           // M10 批①：skill.create / skill_content.get 的协议层失败回执（daemon
           // commandError 走 connection.error，无结果帧）——清在途（提交钮/查看钮
@@ -238,6 +290,12 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
           if (addPendingRef.current) {
             markAddPending(false);
             setFormError(t("chat.settings.skills.requestFailed", { message: msg }));
+          }
+          if (removePendingRef.current.size > 0) {
+            // 删除在途的协议层失败：清全部在途（钮不永锁）+ 行内错误
+            removePendingRef.current = new Set();
+            setRemovePending(new Set());
+            setContentError(t("chat.settings.skills.requestFailed", { message: msg }));
           }
           if (pendingRef.current.size > 0) {
             markPending(new Set());
@@ -265,6 +323,19 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
       }
       markPending((prev) => new Set(prev).add(name));
     }
+  };
+
+  /** 两段式删除（skills 删除批）：首击 armed，二击发 agent.skill.remove
+ *  （send false → 行内错误交代，TR-168 返回值必消费；发出成功才入在途）。 */
+  const onDeleteSkill = (name: string): void => {
+    setContentError("");
+    confirmDelete(name, () => {
+      if (sendAgentSkillRemove({ name }) === false) {
+        setContentError(t("chat.settings.skills.sendFail"));
+        return;
+      }
+      markRemovePending(name);
+    });
   };
 
   /** 导入 SKILL.md 文件：读全文填充内容区（原文可编辑，提交时原样发送）。 */
@@ -485,6 +556,22 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
                     ? t("chat.settings.skills.hide")
                     : t("chat.settings.skills.view")}
                 </button>
+                {/* 删除钮（skills 删除批）：两击确认（armed 变 danger 红）+ 在途
+                    loading；user 层行恒有——本列表只含 user 技能 */}
+                <button
+                  type="button"
+                  className={cn("hud-btn sm", armedDelete === skill.name ? "hud-btn-danger" : "hud-btn-ghost")}
+                  data-skill-delete={skill.name}
+                  disabled={removePending.has(skill.name)}
+                  onClick={() => onDeleteSkill(skill.name)}
+                >
+                  <Trash2 size={13} strokeWidth={1.75} aria-hidden={true} />
+                  {removePending.has(skill.name)
+                    ? t("chat.settings.skills.removing")
+                    : armedDelete === skill.name
+                      ? t("chat.settings.skills.deleteConfirm")
+                      : t("chat.settings.skills.delete")}
+                </button>
               </div>
               {open === skill.name &&
                 (contents[skill.name] === undefined ? (
@@ -502,6 +589,12 @@ const SkillsSettingsSection = function SkillsSettingsSection() {
                 ))}
             </div>
           ))
+        )}
+        {/* skills 删除批：删除失败行内交代（不依赖正文展开态——独立锚点） */}
+        {contentError !== "" && skills !== null && skills.length > 0 && (
+          <p className="mcp-err" role="alert" data-skill-remove-error>
+            {contentError}
+          </p>
         )}
       </div>
     </div>

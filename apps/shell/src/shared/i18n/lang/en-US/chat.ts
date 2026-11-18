@@ -441,6 +441,16 @@ export const chat = {
           "already-exists": "A skill with this name already exists under ~/.helix/skills",
           "bad-frontmatter": "SKILL.md must start with a --- frontmatter block (name and description)",
         },
+        /** skills 删除批：两击确认文案 + 四因码行内交代。 */
+        delete: "Delete",
+        deleteConfirm: "Confirm delete",
+        removing: "Deleting…",
+        removeFail: {
+          "not-found": "Skill not found (may already be deleted; refresh to update)",
+          "builtin-immutable": "Built-in skills cannot be deleted",
+          "invalid-name": "Invalid skill name",
+          "dir-not-empty": "Directory contains files besides SKILL.md — please review and delete manually (skills dir ~/.helix/skills)",
+        },
       },
       mcp: {
         title: "MCP Server",

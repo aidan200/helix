@@ -66,6 +66,7 @@ import type {
   AgentBasePromptGetCommand,
   AgentSkillContentGetCommand,
   AgentSkillCreateCommand,
+  AgentSkillRemoveCommand,
   AgentStewardProfileGetCommand,
   WebStatusCommand,
   WebStopCommand,
@@ -219,6 +220,7 @@ export type CommandEnvelope =
   | AgentBasePromptGetCommand
   | AgentSkillContentGetCommand
   | AgentSkillCreateCommand
+  | AgentSkillRemoveCommand
   | AgentStewardProfileGetCommand
   | WebStatusCommand
   | WebStopCommand
@@ -426,6 +428,7 @@ export const COMMAND_TYPES = [
   "agent.base_prompt.get",
   "agent.skill_content.get",
   "agent.skill.create",
+  "agent.skill.remove",
   // 管家公民权批：管家只读档案读面（独立命令——不进 agent.config.list 五 kind 语义）
   "agent.steward_profile.get",
   "web.status",

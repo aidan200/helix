@@ -161,7 +161,7 @@ type _TaskEventMembers = Expect<
 >;
 
 describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③ / TP-v0.2-② / TP-v0.3-②）", () => {
-  test("命令目录恰为 140 个 type（… + 多渠道生图批 config.get/set_imagegen）", () => {
+  test("命令目录恰为 141 个 type（… + skills 删除批 agent.skill.remove）", () => {
     expect([...COMMAND_TYPES].sort()).toEqual(
       [
         "agent.base_prompt.get",
@@ -169,6 +169,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
         "agent.config.set_enabled",
         "agent.kill",
         "agent.skill.create",
+        "agent.skill.remove",
         "agent.skill_content.get",
         "agent.steward_profile.get",
         "agent.subscribe",
@@ -309,7 +310,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
     );
   });
 
-  test("事件目录恰为 170 个 type（… + 多渠道生图批 config.get/set_imagegen.result）", () => {
+  test("事件目录恰为 171 个 type（… + skills 删除批 agent.skill.remove.result）", () => {
     expect([...EVENT_TYPES].sort()).toEqual(
       [
         "agent.base_prompt.get.result",
@@ -325,6 +326,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
         "agent.queued",
         "agent.resumed",
         "agent.skill.create.result",
+        "agent.skill.remove.result",
         "agent.skill_content.get.result",
         "agent.spawned",
         "agent.stalled",
@@ -648,6 +650,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
       "agent.queued",
       "agent.resumed",
       "agent.skill.create.result",
+      "agent.skill.remove.result",
       "agent.skill_content.get.result",
       "agent.spawned",
       "agent.stalled",
@@ -744,11 +747,11 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
     ]);
   });
 
-  test("目录计数（凭证派生批 +1 后）：EVENT_TYPES 170 / EVENT_CHANNELS 170 键 / COMMAND_TYPES 140", () => {
-    expect(EVENT_TYPES.length).toBe(170); // 凭证派生批 +1（config.verify_imagegen.result）后当前值；多渠道生图批 +2 后当前值；图片治理批 +2（config.get/set_image.result）后当前值；此前 165 // 网络代理批 +2（config.get/set_proxy.result）后当前值；此前：pi-ai 订阅登录批 +5（auth.login.result/logout.result/prompt/notify/changed）后当前值；此前：steer 队列出账帧批 +1（steer.discarded）后当前值；此前：知识库查重闸批（批2）+2（config.get/set_kg.result）后当前值；此前：光球健康角标批 +1（steward.health）后当前值；此前：M3-d1 感知兑现批 +2（steward.activity 两帧）后当前值；此前：ASR/TTS 模型配置接入 P0 +2（config.get/set_voice_models.result）后当前值；此前：确认链路修复批 +1（steward.pending.snapshot）// 管家感知批 M0.5 +1（steward.notify）// 表面协议地基批 +2（surface.action/registered）// P5 草稿驳回批 +1（kg.node.discard.result）// kg-triage 批 +1（kg.triage.create.result）// P2 审计批 +1（kg.auto.audit.result）// B1 两段式确认批 +1（steward.action.completed）// 动态主题批 +2（config.get/set_topic.result）// 管家记忆 B5 批 +1（steward.memory_written，B4a 提案帧改名——静默化）// 管家记忆 B2 批 +3（steward.memory_list.result + embedding 两帧）// 流式 TTS 批 +3（voice.synthesize.chunk/done/error）// helix-loop L1 批 +1（loop.context.compacted）// 管家公民权批 +1（agent.steward_profile.get.result）// helix-loop L0 批 +15（loop 族）// 管家驾驶舱批 +1 // 管家工作记忆批 +3 // 流式转写批 +3 // 流式体验批 +1 // 文本管家批 +4 // 语音播报批 +2
-    expect(new Set(EVENT_TYPES).size).toBe(170); // 多渠道生图批 +2 后当前值；图片治理批 +2（config.get/set_image.result）后当前值；此前 165 // 网络代理批 +2 后当前值；此前：pi-ai 订阅登录批 +5 后当前值；此前：steer 队列出账帧批 +1（steer.discarded）后当前值；此前：知识库查重闸批（批2）+2（config.get/set_kg.result）后当前值；此前：光球健康角标批 +1（steward.health）后当前值；此前：M3-d1 感知兑现批 +2 后当前值；此前：无重复 模型配置接入 P0 +2（config.get/set_voice_models.result）后当前值；此前：无重复
-    expect(Object.keys(EVENT_CHANNELS).length).toBe(170); // 多渠道生图批 +2（config.get/set_imagegen.result 登记 channel "model"）；图片治理批 +2（config.get/set_image.result）后当前值；此前 165 // 网络代理批 +2 后当前值；此前：pi-ai 订阅登录批 +5 后当前值；此前：steer 队列出账帧批 +1（steer.discarded）后当前值；此前：知识库查重闸批（批2）+2（config.get/set_kg.result）后当前值；此前：光球健康角标批 +1（steward.health）后当前值；此前：M3-d1 感知兑现批 +2 后当前值；此前：登记目录恰等 模型配置接入 P0 +2（config.get/set_voice_models.result）后当前值；此前：登记目录恰等
-    expect(COMMAND_TYPES.length).toBe(140); // 多渠道生图批 +2 后当前值；图片治理批 +2（config.get/set_image）后当前值；此前 135 // 管家配置运行期化批 +1（steward.set_model）后当前值；此前：网络代理批 +2（config.get/set_proxy）后当前值 134；此前：pi-ai 订阅登录批 +4（auth.login/respond/cancel/logout）后当前值；此前：知识库查重闸批（批2）+2（config.get/set_kg）后当前值；此前：默认 embedding 端点批（批1）+1（embedding.set_default）后当前值；此前：M3-d1 感知兑现批 +2（steward.activity 两命令）后当前值；此前：ASR/TTS 模型配置接入 P0 +2（config.get/set_voice_models）后当前值；此前：表面协议地基批 +4（surface 四命令）// P5 草稿驳回批 +1（kg.node.discard）// kg-triage 批 +1（kg.triage.create）// P2 审计批 +1（kg.auto.audit）// 遗忘机制批 +2（steward.memory_pin/restore）// B1 两段式确认批 +1（steward.cancel）// B2 barge-in 批 +1（steward.interrupt）// 动态主题批 +2（config.get/set_topic）// 管家记忆 B2 批 +8（steward.memory_* 四命令 + embedding.* 四命令）// 流式 TTS 批 +2（voice.synthesize.stream/stop）// 管家公民权批 +1（agent.steward_profile.get）// 管家工作记忆批 +1 // 流式转写批 +4 // 文本管家批 +6 // 语音播报批 +3
+  test("目录计数（skills 删除批 +1 后）：EVENT_TYPES 171 / EVENT_CHANNELS 171 键 / COMMAND_TYPES 141", () => {
+    expect(EVENT_TYPES.length).toBe(171); // skills 删除批 +1（agent.skill.remove.result）后当前值；凭证派生批 +1 后此前 170
+    expect(new Set(EVENT_TYPES).size).toBe(171); // skills 删除批 +1 后当前值；无重复
+    expect(Object.keys(EVENT_CHANNELS).length).toBe(171); // skills 删除批 +1（agent.skill.remove.result 登记 channel "agent"）后当前值
+    expect(COMMAND_TYPES.length).toBe(141); // skills 删除批 +1（agent.skill.remove）后当前值；此前 140
   });
 
 });

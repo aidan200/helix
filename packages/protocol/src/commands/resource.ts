@@ -125,6 +125,22 @@ export interface AgentSkillCreateCommand extends CommandFrame<AgentSkillCreatePa
 }
 
 /**
+ * agent.skill.remove 载荷：用户级技能删除写面（skills 删除批）。按名删除
+ *（目录名 = 技能名，create 同构）；daemon 权威校验：仅 user 层可删（builtin
+ * 恒拒——产品不可删改）、不存在同名 → skipped。结果帧 =
+ * agent.skill.remove.result 点对点回执（TR-AD-21 模式）；applied 后目录
+ * 消失，下次 agent.config.list 即不见（扫描现拍，无广播）。
+ */
+export interface AgentSkillRemovePayload {
+  /** 技能名（SKILL.md frontmatter name = 目录名；与 create 回执 name 同源）。 */
+  name: string;
+}
+
+export interface AgentSkillRemoveCommand extends CommandFrame<AgentSkillRemovePayload> {
+  type: "agent.skill.remove";
+}
+
+/**
  * agent.steward_profile.get 载荷：管家只读档案读面（管家公民权批；全局
  * 命令，信封 sessionId 省略，零载荷）。管家 = daemon 内嵌常驻服务（非
  * SubAgent profile——不进 agent.config.list 五 kind 语义），档案走独立命令

@@ -1,10 +1,11 @@
 import { BACKGROUND_CONTEXT, loadSourcedSkills, NodeExecutionEnv } from "../../../adapters/driven/tools/vendor/pi-harness";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { parseSkillFrontmatter } from "../skill-frontmatter";
 import { dirname } from "node:path";
 import type {
   SkillAudience,
   SkillCreateOutcome,
+  SkillRemoveOutcome,
   SkillDescriptor,
   SkillScanDiagnostic,
   SkillScanResult,
@@ -155,6 +156,36 @@ export class SkillScanner implements SkillSourcePort {
       }
       throw err;
     }
+    return { status: "applied", name };
+  }
+
+  /**
+   * 删除用户级技能（skills 删除批）：按名删 <userSkillsDir>/<name>/ 目录。
+   * 权威校验：名字安全（与 createSkill 同正则——防路径穿越出 user 层目录）/
+   * 扫描全集内同名必须 user 层（builtin 恒拒 builtin-immutable；不在全集
+   * = not-found）。目录非空安全：readdir 预检空目录才删（防御——正常目录
+   * 只含 SKILL.md；非空含未知文件时保守拒删，人工处置）。与 create 同
+   * 哲学：文件系统是事实源，删后下次 scan 即不见。
+   */
+  async removeSkill(name: string): Promise<SkillRemoveOutcome> {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) return { status: "skipped", reason: "invalid-name" };
+    // 扫描全集判定归属（builtin 同名恒拒；不在全集 = not-found）
+    const hit = (await this.scan()).skills.find((s) => s.name === name);
+    if (hit === undefined) return { status: "skipped", reason: "not-found" };
+    if (hit.source !== "user") return { status: "skipped", reason: "builtin-immutable" };
+    const dir = `${this.userSkillsDir}/${name}`;
+    // 目录内容预检：仅含 SKILL.md（或空）才删——伴生文件 = 用户手放物料，
+    // 保守拒删（dir-not-empty）人工处置
+    let entries: readonly string[];
+    try {
+      entries = await readdir(dir);
+    } catch {
+      return { status: "skipped", reason: "not-found" };
+    }
+    if (entries.some((e) => e !== "SKILL.md")) {
+      return { status: "skipped", reason: "dir-not-empty" };
+    }
+    await rm(dir, { recursive: true });
     return { status: "applied", name };
   }
 }

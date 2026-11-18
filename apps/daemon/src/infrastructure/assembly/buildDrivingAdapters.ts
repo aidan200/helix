@@ -212,6 +212,10 @@ export interface WsDrivingDeps {
   readonly skillContentOf: (name: string) => Promise<{ filePath: string; content: string } | undefined>;
   /** skills 添加批：用户级技能创建写面（可选——stub rig 防御）。 */
   readonly skillCreateOf?: (content: string) => Promise<import("../../application/ports/outbound/SkillSourcePort").SkillCreateOutcome>;
+  /** skills 删除批：用户级技能删除写面（可选；stub rig 缺省）。 */
+  readonly skillRemoveOf?: (name: string) => Promise<import("../../application/ports/outbound/SkillSourcePort").SkillRemoveOutcome>;
+  /** skills 删除批：启停差异行清理面（可选；stub rig 缺省）。 */
+  readonly skillStateCleanupOf?: (name: string) => Promise<void>;
   readonly subagentLauncher: SubagentLauncher | undefined;
   /** U1 manifest 落盘面（shutdown flush 挂点——去抖收尾，测试 tmpdir 复活竞态免疫）。 */
   readonly manifestStore: { dispose(): Promise<void> } | undefined;
@@ -490,6 +494,8 @@ export function buildWsDriving(deps: WsDrivingDeps): WsDriving {
     // skills 添加批：用户级技能创建写面（SKILL.md 全文 → SkillCreateOutcome；
     // 可选——stub rig 未注入 → handler 回 skipped 防御）
     skillCreateOf: deps.skillCreateOf,
+    skillRemoveOf: deps.skillRemoveOf,
+    skillStateCleanupOf: deps.skillStateCleanupOf,
     traceQuery: persistence.traceQuery, // trace.query 命令回口（只读面）
     // kg 族命令回口（P-1 六命令，§9；project 参数 service 内单点解析）——
     // W1 重绑接缝：经 workspace 持有者读现值（deps.kg 直接注入形态保留给

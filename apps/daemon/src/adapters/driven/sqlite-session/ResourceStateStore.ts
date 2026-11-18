@@ -103,6 +103,11 @@ export class ResourceStateStore implements ResourceStatePort {
     await this.writeQueue.clearResourceState(profileKind, "thinking");
   }
 
+  /** 删除技能全部启停差异行（skills 删除批：跨 kind 按 name 删——脏行不残留）。 */
+  async deleteSkillState(name: string): Promise<void> {
+    await this.writeQueue.deleteSkillState(name);
+  }
+
   thinkingSlot(profileKind: ProfileKind): string | undefined {
     const row = this.writeQueue.database
       .prepare("SELECT name FROM resource_state WHERE profile_kind = ? AND resource_type = 'thinking'")

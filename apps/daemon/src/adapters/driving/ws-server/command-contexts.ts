@@ -219,6 +219,16 @@ export interface WsServerAdapterDeps {
    *（可选——stub rig 未注入 → handler 回 skipped 防御；skillContentOf 同构）。
    */
   readonly skillCreateOf?: (content: string) => Promise<import("../../../application/ports/outbound/SkillSourcePort").SkillCreateOutcome>;
+  /**
+   * 用户级技能删除写面（skills 删除批）：技能名 → SkillRemoveOutcome
+   *（可选——stub rig 未注入 → handler 回 skipped 防御；skillCreateOf 同构）。
+   */
+  readonly skillRemoveOf?: (name: string) => Promise<import("../../../application/ports/outbound/SkillSourcePort").SkillRemoveOutcome>;
+  /**
+   * 技能启停差异行清理面（skills 删除批）：删除 applied 后同步清六 kind
+   * skill 差异行（可选——stub rig 未注入 → 跳过清理）。
+   */
+  readonly skillStateCleanupOf?: (name: string) => Promise<void>;
   /** 事件流（组合根构造并装配进 fan-out 的 EventPublisherPort 实现）。 */
   readonly events: EventStream;
   /** 本次启动生成的 dev token（与 <home>/dev-token 文件内容一致）。 */
@@ -569,6 +579,8 @@ export function createCommandContexts(deps: WsServerAdapterDeps, helpers: Contex
       basePrompts: deps.basePrompts,
       skillContentOf: deps.skillContentOf ?? (() => Promise.resolve(undefined)), // 未装配（stub rig）→ handler 回「未知技能名或正文不可读」防御
       skillCreateOf: deps.skillCreateOf,
+      skillRemoveOf: deps.skillRemoveOf,
+      skillStateCleanupOf: deps.skillStateCleanupOf,
       events: deps.events,
       ...sharedClosures(ws, helpers),
     };

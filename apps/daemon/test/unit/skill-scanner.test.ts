@@ -189,3 +189,36 @@ describe("SkillScanner.createSkill（用户级技能创建写面）", () => {
     expect(readFileSync(path.join(userDir, "dup", "SKILL.md"), "utf8")).toContain("description: x");
   });
 });
+
+describe("SkillScanner.removeSkill（用户级技能删除写面，skills 删除批）", () => {
+  test("⑦ 合法删除：user 层技能 → 目录删除 + applied + 下次 scan 不见", async () => {
+    const userDir = tmpDir("helix-skills-rm-");
+    makeSkill(userDir, "gone-skill", "name: gone-skill\ndescription: 待删");
+    const scanner = new SkillScanner({ userSkillsDir: userDir, builtinSkillsDir: path.join(tmpDir("helix-skills-rm-b-"), "s") });
+    const outcome = await scanner.removeSkill("gone-skill");
+    expect(outcome).toEqual({ status: "applied", name: "gone-skill" });
+    // 目录已删 + 下次扫描不见（文件系统是事实源）
+    expect((await scanner.scan()).skills.find((s) => s.name === "gone-skill")).toBeUndefined();
+  });
+
+  test("⑧ builtin 恒拒 builtin-immutable；未知名 not-found；非法名 invalid-name", async () => {
+    const userDir = tmpDir("helix-skills-rm2-");
+    const scanner = new SkillScanner({ userSkillsDir: userDir, builtinSkillsDir: builtinSkillsDir() });
+    // builtin 同名（真实 builtin 目录内必有 web-access）
+    expect(await scanner.removeSkill("web-access")).toEqual({ status: "skipped", reason: "builtin-immutable" });
+    // 扫描全集无同名
+    expect(await scanner.removeSkill("no-such-skill")).toEqual({ status: "skipped", reason: "not-found" });
+    // 名字不安全（路径穿越）
+    expect(await scanner.removeSkill("../escape")).toEqual({ status: "skipped", reason: "invalid-name" });
+  });
+
+  test("⑨ dir-not-empty：目录含 SKILL.md 以外文件 → 保守拒删（用户手放物料）", async () => {
+    const userDir = tmpDir("helix-skills-rm3-");
+    makeSkill(userDir, "keep-skill", "name: keep-skill\ndescription: 有伴生物料");
+    writeFileSync(path.join(userDir, "keep-skill", "notes.txt"), "手放物料", "utf8");
+    const scanner = new SkillScanner({ userSkillsDir: userDir, builtinSkillsDir: path.join(tmpDir("helix-skills-rm3-b-"), "s") });
+    expect(await scanner.removeSkill("keep-skill")).toEqual({ status: "skipped", reason: "dir-not-empty" });
+    // 目录原样保留
+    expect((await scanner.scan()).skills.find((s) => s.name === "keep-skill")).toBeDefined();
+  });
+});

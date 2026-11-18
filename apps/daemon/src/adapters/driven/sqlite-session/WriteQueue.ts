@@ -109,6 +109,7 @@ export class WriteQueue {
   private readonly insertMcpServer!: Statement;
   private readonly upsertResourceState!: Statement;
   private readonly clearResourceStateByType!: Statement;
+  private readonly deleteSkillStateRows!: Statement;
   // 任务表域写语句（O-1；全部在本文件 prepare——AG-06 唯一写点集合）
   private readonly insertTaskJob!: Statement;
   private readonly insertTaskStage!: Statement;
@@ -200,6 +201,9 @@ export class WriteQueue {
     );
     this.clearResourceStateByType = this.db.prepare(
       "DELETE FROM resource_state WHERE profile_kind = ? AND resource_type = ?",
+    );
+    this.deleteSkillStateRows = this.db.prepare(
+      "DELETE FROM resource_state WHERE resource_type = 'skill' AND name = ?",
     );
     this.insertTaskJob = this.db.prepare(
       "INSERT INTO job (id, type, params, projects, status, created_by, created_at, updated_at, error) " +
@@ -357,6 +361,11 @@ export class WriteQueue {
   /** 清空某 (profile_kind, resource_type) 全部差异行（model 槽位 clear 语义）。 */
   clearResourceState(profileKind: string, resourceType: string): Promise<void> {
     return this.enqueue({ kind: "clearResourceState", profileKind, resourceType });
+  }
+
+  /** 删除技能全部启停差异行（skills 删除批：跨 kind 按 name 删，脏行不残留）。 */
+  deleteSkillState(name: string): Promise<void> {
+    return this.enqueue({ kind: "deleteSkillState", name });
   }
 
   /**
@@ -593,6 +602,11 @@ export class WriteQueue {
     }
     if (job.kind === "clearResourceState") {
       this.clearResourceStateByType.run(job.profileKind, job.resourceType);
+      return;
+    }
+    if (job.kind === "deleteSkillState") {
+      // 单语句即可（SQL 内跨 kind 按 name 删）；无事务包裹必要
+      this.deleteSkillStateRows.run(job.name);
       return;
     }
     if (job.kind === "modelSlot") {

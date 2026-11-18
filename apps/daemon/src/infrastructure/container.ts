@@ -833,6 +833,10 @@ async function assembleDaemonCore(
     // skills 添加批：用户级技能创建写面——同一扫描器实例承担（权威校验
     // + 落盘 <skillsHome>/<name>/SKILL.md；applied 后下次 scan 即见）
     skillCreateOf: (content: string) => taskSkillSource.createSkill(content),
+    // skills 删除批：用户级技能删除写面——同一扫描器实例（权威校验 + 目录
+    // 删除）+ 差异行清理面（sessionStack.resourceState.deleteSkillState 窄闭包）
+    skillRemoveOf: (name: string) => taskSkillSource.removeSkill(name),
+    skillStateCleanupOf: (name: string) => persistence.resourceState.deleteSkillState(name),
     subagentLauncher,
     eventStream,
     browserPort,
