@@ -313,3 +313,153 @@ describe("③ 假 OAuth 事件序列（handler 全链：device_code + manual_cod
     expect(cancelBad.errors[0]?.code).toBe("command.invalid_payload");
   });
 });
+
+// ── 登录可用性修复批：设备码拉起浏览器 + 登录链路日志埋点 ──────────────
+// 事故形态（2026-11-24）：用户选设备码登录后弹窗只显示 code——daemon 仅对
+// auth_url 拉起浏览器，device_code 的验证页要靠弹窗内链接，而 Tauri 窗口内
+// target=_blank 链接点不开（外链无处理）→ 登录走不下去；且登录链路零日志，
+// 只能从会话库倒推。本组钉死：device_code 同样拉起 + 全链路留痕且不泄露敏感值。
+
+describe("①-b 设备码登录拉起浏览器 + 日志埋点", () => {
+  /** 日志收集器（info/warn 分桶）。 */
+  function logRecorder() {
+    const lines: { level: "info" | "warn"; message: string }[] = [];
+    return {
+      lines,
+      logger: {
+        info: (message: string) => lines.push({ level: "info", message }),
+        warn: (message: string) => lines.push({ level: "warn", message }),
+      },
+      of: (level: "info" | "warn") => lines.filter((l) => l.level === level).map((l) => l.message),
+    };
+  }
+
+  test("device_code 也自动拉起浏览器：openUrl 收到 verificationUri（拉起先于帧推送）", async () => {
+    const opened: string[] = [];
+    const order: string[] = [];
+    const { flow } = fakeFlow(async (interaction) => {
+      interaction.notify({
+        type: "device_code",
+        userCode: "ABCD-EFGH",
+        verificationUri: "https://auth.example/codex/device",
+        intervalSeconds: 5,
+        expiresInSeconds: 900,
+      });
+      return { credentialType: "oauth" };
+    });
+    const service = new AuthLoginService({
+      flow,
+      openUrl: (url) => {
+        opened.push(url);
+        order.push("open");
+      },
+    });
+    await service.login("openai-codex", "oauth", { prompt: () => {}, notify: () => order.push("notify") });
+    expect(opened).toEqual(["https://auth.example/codex/device"]);
+    expect(order).toEqual(["open", "notify"]);
+  });
+
+  test("埋点：发起/交互 prompt 类型/进度 notify 类型/成功落 info；不记 url、code 等值", async () => {
+    const rec = logRecorder();
+    let seq = 0;
+    const { flow } = fakeFlow(async (interaction) => {
+      interaction.notify({ type: "progress", message: "starting" });
+      interaction.notify({
+        type: "device_code",
+        userCode: "ABCD-EFGH",
+        verificationUri: "https://auth.example/codex/device",
+        intervalSeconds: 5,
+        expiresInSeconds: 900,
+      });
+      const method = await interaction.prompt({
+        type: "select",
+        message: "Select login method",
+        options: [{ id: "browser", label: "Browser login" }],
+      });
+      expect(method).toBe("browser");
+      interaction.notify({ type: "auth_url", url: "https://auth.example/authorize?state=SECRET-STATE", instructions: "" });
+      const pasted = await interaction.prompt({ type: "manual_code", message: "paste", placeholder: "" });
+      expect(pasted).toBe("SECRET-PASTED-CODE");
+      return { credentialType: "oauth" };
+    });
+    const service = new AuthLoginService({ flow, logger: rec.logger, newId: () => `r${++seq}` });
+    await service.login("openai-codex", "oauth", {
+      prompt: (input) => {
+        // 模拟前端回填：select 回选项 id；manual_code 回粘贴值
+        service.respond(input.requestId, input.prompt.type === "select" ? "browser" : "SECRET-PASTED-CODE");
+      },
+      notify: () => {},
+    });
+    const info = rec.of("info");
+    expect(info).toContain("订阅登录发起：provider=openai-codex type=oauth");
+    expect(info).toContain("订阅登录进度：provider=openai-codex event=device_code");
+    expect(info).toContain("订阅登录进度：provider=openai-codex event=auth_url");
+    expect(info).toContain("订阅登录交互：provider=openai-codex prompt=select");
+    expect(info).toContain("订阅登录交互：provider=openai-codex prompt=manual_code");
+    expect(info).toContain("订阅登录回填：provider=openai-codex prompt=select option=browser");
+    expect(info).toContain("订阅登录回填：provider=openai-codex prompt=manual_code");
+    expect(info).toContain("订阅登录成功：provider=openai-codex credentialType=oauth");
+    // 敏感值零落盘：授权 url（含 state）/设备码/粘贴的授权码一律不进日志
+    const all = rec.lines.map((l) => l.message).join("\n");
+    for (const secret of ["SECRET-STATE", "ABCD-EFGH", "SECRET-PASTED-CODE", "auth.example"]) {
+      expect(all).not.toContain(secret);
+    }
+    expect(rec.of("warn")).toEqual([]);
+  });
+
+  test("埋点：失败落 warn 含原因；取消落 info；单飞拒绝与未知回填落 warn；登出落 info", async () => {
+    const rec = logRecorder();
+    let failNext = true;
+    const { flow } = fakeFlow(async (interaction) => {
+      if (failNext) {
+        failNext = false;
+        interaction.notify({ type: "auth_url", url: "https://auth.example/x", instructions: "" });
+        throw new Error("OpenAI Codex token exchange failed (400): invalid_grant");
+      }
+      await interaction.prompt({ type: "text", message: "waiting" });
+      throw new Error("Login cancelled");
+    });
+    const service = new AuthLoginService({ flow, logger: rec.logger });
+    const emit = { prompt: () => {}, notify: () => {} };
+    await expect(service.login("openai-codex", "oauth", emit)).rejects.toThrow(/invalid_grant/);
+    expect(rec.of("warn")).toEqual(["订阅登录失败：provider=openai-codex 原因=OpenAI Codex token exchange failed (400): invalid_grant"]);
+
+    // 取消：流程挂起 prompt 时 cancel → 终态记 info（用户意图，非故障）
+    const before = rec.of("info").length;
+    await expect(
+      service.login("openai-codex", "oauth", {
+        prompt: () => {
+          expect(service.cancel("openai-codex")).toBe(true);
+        },
+        notify: () => {},
+      }),
+    ).rejects.toThrow();
+    expect(rec.of("info").slice(before)).toContain("订阅登录已取消：provider=openai-codex");
+
+    // 单飞拒绝 + 未知回填 → warn
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const single = new AuthLoginService({
+      flow: fakeFlow(async () => {
+        await gate;
+        return { credentialType: "oauth" };
+      }).flow,
+      logger: rec.logger,
+    });
+    const inflight = single.login("openai-codex", "oauth", emit);
+    const warnBefore = rec.of("warn").length;
+    await expect(single.login("openai-codex", "oauth", emit)).rejects.toThrow(/已有登录流程进行中/);
+    expect(service.respond("nope", "v")).toBe(false);
+    expect(rec.of("warn").slice(warnBefore)).toEqual([
+      "订阅登录被拒：provider=openai-codex 已有登录流程进行中",
+      "订阅登录回填被拒：requestId 未知或已收口",
+    ]);
+    release();
+    await inflight;
+
+    await service.logout("openai-codex");
+    expect(rec.of("info")).toContain("登出完成：provider=openai-codex");
+  });
+});

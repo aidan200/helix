@@ -385,9 +385,12 @@ export function buildWsDriving(deps: WsDrivingDeps): WsDriving {
   const authLogin = new AuthLoginService({
     flow: modelStack.authFlow,
     onAuthChanged: (payload) => eventStream.broadcastAuthChanged(payload),
-    // auth_url 拉起系统默认浏览器（argv 组装单源 open-url.ts：darwin open /
-    // linux xdg-open / win32 cmd start）；detached 静默，
-    // 失败不抛——登录卡链接展示是兑底（Tauri sidecar 有 GUI 会话上下文可拉起）
+    // 登录链路日志埋点（登录可用性修复批）：发起/交互类型/进度/回填/成功/失败/取消/登出
+    logger,
+    // auth_url / device_code 拉起系统默认浏览器（argv 组装单源 open-url.ts：darwin
+    // open / linux xdg-open / win32 cmd start）；detached 静默，同步抛错与异步
+    // spawn error 事件均只留 warn——登录卡链接展示是兑底（Tauri sidecar 有 GUI
+    // 会话上下文可拉起）
     openUrl: (url) => {
       try {
         const [cmd, ...args] = openUrlCommand(url);
@@ -398,9 +401,11 @@ export function buildWsDriving(deps: WsDrivingDeps): WsDriving {
           detached: true,
           stdio: "ignore",
           windowsVerbatimArguments: true,
-        }).unref();
-      } catch {
-        // 静默：拉起失败时 UI 链接兑底
+        })
+          .on("error", (err) => logger.warn(`登录授权页拉起浏览器失败（链接兑底）：${err.message}`))
+          .unref();
+      } catch (err) {
+        logger.warn(`登录授权页拉起浏览器失败（链接兑底）：${(err as Error).message}`);
       }
     },
   });
