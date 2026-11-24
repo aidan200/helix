@@ -2,16 +2,19 @@
  * ImageStrip —— 图片缩略图行（T9 图片上下行共用渲染件）：
  * - 缩略图行：每张图一个缩略按钮（data URL 直载，无跨域问题）；
  * - 点击放大：lightbox 覆盖层（role=dialog aria-modal）承载大图；关闭面 =
- *   Esc / 点遮罩（大图本体点击不关——避免误触关掉正在看的图）；
- *   焦点契约：开层移焦到 dialog 容器，关层还原到开层前元素（无全量焦点圈，
- *   键盘 Tab 可走底页——低危保守取舍）。
+ *   Esc / 点遮罩 / 右下角 ✕ 钮（2026-11-24：大图本体点击不关且不承担关闭
+ *   语义——缩放与关闭分离，防误触）；焦点契约：开层移焦到 dialog 容器，
+ *   关层还原到开层前元素（无全量焦点圈，键盘 Tab 可走底页——低危保守取舍）。
  * - lightbox 经 createPortal 渲染到 document.body（2026-11-24 回归修复）：
  *   内联渲染时 fixed inset:0 被消息流祖先囚禁（.tool-card/.msg 的 log-rise
  *   transform 动画层 = containing block + stacking context + overflow 裁剪，
  *   WKWebView 合成层缓存使其长期存在）——遮罩被裁成卡片盒大小且被展开
  *   侧栏盖住；portal 到 body 后 fixed/z-index 回根级生效。
- * - 点击大图切换缩放：fit（适应窗口 90vw/90vh）↔ natural（100% 原大，
- *   溢出可滚动平移）；缩放是查看态，重新打开复位 fit。
+ * - 多级缩放（2026-11-24）：点大图本体档位循环 fit → 1× → 2× → 4× → fit
+ *   （fit=90vw/90vh 适应窗口，数值档=transform scale 原大倍率；4× 长边
+ *   6144px 供细节检视，溢出可拖动滚动平移）；缩放是查看态，重开复位 fit。
+ * - 禁选中（2026-11-24）：lightbox 容器挂 no-select（user-select:none）——
+ *   双击大图不产生原生文本选择的蓝色覆盖层，不影响观察。
  * - user 气泡（MessageEntryDto.images）与工具卡（ToolCallEntryDto.images）
  *   复用同一组件。
  * 纯展示纪律：数据只来自 props（data URL 数组），零 entities/session 依赖。
@@ -28,17 +31,28 @@ interface ImageStripProps {
 /** 图片项合法源判据（协议 v0.10 images 契约 = dataURL）。 */
 const DATA_IMAGE_RE = /^data:image\//i;
 
+/** 缩放档位序列：fit（适应窗口）→ 1×/2×/4×（原大倍率）→ 循环复位 fit。 */
+const ZOOM_LEVELS = ["fit", "1", "2", "4"] as const;
+type ZoomLevel = (typeof ZOOM_LEVELS)[number];
+
+/** 档位循环前进一步：fit→1×→2×→4×→fit（未知值防御回落 fit）。 */
+function nextZoom(z: ZoomLevel): ZoomLevel {
+  const order: readonly ZoomLevel[] = ["fit", "1", "2", "4"];
+  const idx = order.indexOf(z);
+  return idx < 0 ? "fit" : order[(idx + 1) % order.length]!;
+}
+
 const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
   const { t } = useI18n();
   const [enlarged, setEnlarged] = useState<number | null>(null);
-  /** 缩放查看态：fit（适应窗口）↔ natural（100% 原大可平移）；开层复位 fit。 */
-  const [zoom, setZoom] = useState<"fit" | "natural">("fit");
+  /** 缩放查看态：档位循环（见 ZOOM_LEVELS）；开层复位 fit。 */
+  const [zoom, setZoom] = useState<ZoomLevel>("fit");
   const dialogRef = useRef<HTMLDivElement | null>(null);
   /** 开层前焦点元素（关层还原；null = 无还原面）。 */
   const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   // lightbox 开层：Esc 关闭 + 焦点移入 dialog（关层回还焦点）+ 缩放复位 fit。
-  // 点遮罩关闭 = onClick 判 target===currentTarget（大图/内容点击不关）。
+  // 点遮罩 / ✕ 钮关闭；点大图本体只切换缩放档位（关闭语义已分离）。
   useEffect(() => {
     if (enlarged === null) return;
     setZoom("fit");
@@ -57,6 +71,9 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
 
   if (images.length === 0) return null;
   const current = enlarged !== null ? images[enlarged] : undefined;
+
+  /** 点大图本体：档位循环前进一步（fit→1×→2×→4×→fit）。 */
+  const stepZoom = () => setZoom(nextZoom);
 
   return (
     <>
@@ -86,23 +103,35 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
         createPortal(
           <div
             ref={dialogRef}
-            className="img-lightbox"
+            className="img-lightbox no-select"
             data-zoom={zoom}
             role="dialog"
             aria-modal="true"
             aria-label={t("chat.attach.enlarge")}
             tabIndex={-1}
             onClick={(e) => {
-              // 点遮罩才关：大图本体（或未来内嵌内容）点击不关
+              // 点遮罩才关：大图本体/✕ 钮（各自 stopPropagation）不关
               if (e.target === e.currentTarget) setEnlarged(null);
             }}
           >
             <img
               src={current}
               alt={t("chat.attach.imageAlt", { n: (enlarged ?? 0) + 1 })}
-              title={zoom === "fit" ? t("chat.attach.zoomNatural") : t("chat.attach.zoomFit")}
-              onClick={() => setZoom((z) => (z === "fit" ? "natural" : "fit"))}
+              title={t("chat.attach.zoomHint", { level: zoom === "fit" ? "fit" : `${zoom}×` })}
+              draggable={false}
+              onClick={stepZoom}
             />
+            <button
+              type="button"
+              className="img-lightbox-close"
+              aria-label={t("chat.attach.close")}
+              onClick={(e) => {
+                e.stopPropagation();
+                setEnlarged(null);
+              }}
+            >
+              ✕
+            </button>
           </div>,
           document.body,
         )}
