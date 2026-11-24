@@ -13,6 +13,8 @@
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { I18nProvider } from "@/shared/i18n";
 import ImageStrip from "../ImageStrip";
 
@@ -138,6 +140,52 @@ describe("ImageStrip 滚动层隔离（2026-11-24 ✕ 钮定位修复批）", ()
     // 点 viewport 空白（非 img）即遮罩语义
     fireEvent.click(viewport);
     expect(document.querySelector(".img-lightbox")).toBeNull();
+  });
+});
+
+describe("ImageStrip 溢出滚动可达性（2026-11-24 2× 档左溢出修复批）", () => {
+  /**
+   * 根因：viewport 层 flex 居中（justify-content:center）+ transform scale 缩放，
+   * 图片超容器时溢出被 flex 居中均匀分到两侧；CSS 滚动模型起点固定在左上角，
+   * 左侧溢出落在滚动可达区之外——2×/4× 档图超视口时左半边拖不回来
+   * （用户实测："放大到第二次的时候图不能向右侧拖动，最左侧的图看不完整"）。
+   * 修法：数值档下 viewport 改 safe center（装得下居中，装不下贴滚动区起点，
+   * 左上角溢出始终可达）。CSS 几何由样式文件承载（jsdom 不算布局），
+   * 此处守 CSS 源的规则存在性 + 组件档位联动语义。
+   */
+  const readAppCss = () => readFileSync(resolve(__dirname, "../styles/app.css"), "utf8");
+
+  it("数值档 viewport 溢出锚定滚动区起点（safe center——左侧溢出可拖回）", () => {
+    const css = readAppCss();
+    // 数值档的 viewport 规则必须含 safe 居中（溢出时不丢左侧可达性）。
+    // 选择器形态：.img-lightbox[data-zoom="N"] .img-lightbox-viewport（档位在 lightbox 层）
+    // 锚定数值档分组规则（选择器组末行 [data-zoom="4"]）后切 400 字符检查声明
+    const idx = css.indexOf('.img-lightbox[data-zoom="4"] .img-lightbox-viewport');
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const block = css.slice(idx, idx + 400);
+    expect(block).toMatch(/justify-content:\s*safe center/);
+    expect(block).toMatch(/align-items:\s*safe center/);
+    // 兑底：safe 不被支持时锚 flex-start（不回到不可达的左溢出）
+    expect(css).toMatch(/@supports not \(justify-content: safe center\)/);
+    // fit 档不受影响（适应窗口，无溢出场景——不带 safe）
+    const fitRule = css.match(/\.img-lightbox-viewport\s*\{[^}]*?\}/);
+    expect(fitRule?.[0]).not.toMatch(/safe center/);
+  });
+
+  it("档位切换驱动 data-zoom 属性（CSS 几何钩子在线）", () => {
+    render(
+      <I18nProvider>
+        <ImageStrip images={[IMG1]} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "放大图片" }));
+    const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
+    expect(lightbox.dataset.zoom).toBe("fit");
+    const img = lightbox.querySelector("img")!;
+    fireEvent.click(img);
+    expect(lightbox.dataset.zoom).toBe("1");
+    fireEvent.click(img);
+    expect(lightbox.dataset.zoom).toBe("2");
   });
 });
 

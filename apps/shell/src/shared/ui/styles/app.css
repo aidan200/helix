@@ -1129,13 +1129,36 @@ html.light .bubble code.inline { color: var(--accent); }
   position: absolute; inset: 0; overflow: auto;
   display: flex; align-items: center; justify-content: center;
 }
+/* 数值档溢出锚定（2026-11-24 修复：2×/4× 档左溢出拖不回）：flex 居中让溢出
+   均分两侧，但 CSS 滚动模型起点固定在左上角——左侧溢出落在滚动可达区外。
+   safe center：装得下居中，装不下贴滚动区起点（左上角始终可拖到）。 */
+.img-lightbox[data-zoom="1"] .img-lightbox-viewport,
+.img-lightbox[data-zoom="2"] .img-lightbox-viewport,
+.img-lightbox[data-zoom="4"] .img-lightbox-viewport {
+  justify-content: safe center;
+  align-items: safe center;
+}
+/* 兑底：safe 关键字不被支持时锚定起点（顶层 @supports——不依赖 CSS Nesting，
+   避免老引擎解析嵌套块时连带丢弃 safe 声明），绝不回到不可达的左溢出 */
+@supports not (justify-content: safe center) {
+  .img-lightbox[data-zoom="1"] .img-lightbox-viewport,
+  .img-lightbox[data-zoom="2"] .img-lightbox-viewport,
+  .img-lightbox[data-zoom="4"] .img-lightbox-viewport {
+    justify-content: flex-start;
+    align-items: flex-start;
+  }
+}
 .img-lightbox-viewport img { max-width: 90vw; max-height: 90vh; border-radius: 8px; cursor: zoom-in; }
 .img-lightbox[data-zoom="1"] .img-lightbox-viewport,
 .img-lightbox[data-zoom="2"] .img-lightbox-viewport,
 .img-lightbox[data-zoom="4"] .img-lightbox-viewport { overflow: auto; }
-.img-lightbox[data-zoom="1"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(1); cursor: zoom-out; }
-.img-lightbox[data-zoom="2"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(2); cursor: zoom-out; }
-.img-lightbox[data-zoom="4"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(4); cursor: zoom-out; }
+/* 数值档缩放用 zoom 而非 transform: scale（2026-11-24 二修）：transform 不参与
+   布局——布局盒仍是未缩放尺寸（能装下被 margin:auto 居中），视觉盒溢出
+   落在滚动模型外（左溢不可达）；zoom 参与布局，溢出真实作用于 flex/滚动，
+   safe center 才能正确回落起点锚定。 */
+.img-lightbox[data-zoom="1"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; zoom: 1; cursor: zoom-out; }
+.img-lightbox[data-zoom="2"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; zoom: 2; cursor: zoom-out; }
+.img-lightbox[data-zoom="4"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; zoom: 4; cursor: zoom-out; }
 
 /* ✕ 关闭钮：lightbox 右上角常驻（absolute——父层 backdrop-filter 下 fixed 退化
    相对 lightbox 定位，lightbox 即全视口，等效固定；不在滚动层内，平移带不走）*/
