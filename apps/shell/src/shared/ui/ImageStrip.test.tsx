@@ -96,4 +96,40 @@ describe("ImageStrip（T9 图片渲染共用件）", () => {
     fireEvent.click(img.closest("button")!);
     expect(screen.getByRole("dialog").querySelector("img")!.getAttribute("src")).toBe(TINY_PNG);
   });
+
+  it("lightbox 经 portal 渲染到 document.body（逃逸消息流祖先 stacking context 囚禁）", () => {
+    // 回归（2026-11-24）：内联渲染时 fixed inset:0 被带 transform 的 log-rise
+    // 动画祖先（.tool-card/.msg）囚禁成卡片盒大小，且被卡内 stacking context
+    // 压层（展开侧栏盖住遮罩）——portal 到 body 后 fixed/z-index 回到根级生效。
+    const { container } = ui([TINY_PNG]);
+    fireEvent.click(screen.getByRole("img"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container.contains(dialog)).toBe(false);
+  });
+
+  it("点击大图切换缩放（fit ↔ 100% 原大），切换不关闭 lightbox", () => {
+    ui([TINY_PNG]);
+    fireEvent.click(screen.getByRole("img"));
+    const dialog = screen.getByRole("dialog");
+    const big = dialog.querySelector("img")!;
+    expect(dialog.getAttribute("data-zoom")).toBe("fit");
+    fireEvent.click(big);
+    expect(dialog.getAttribute("data-zoom")).toBe("natural");
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    fireEvent.click(big);
+    expect(dialog.getAttribute("data-zoom")).toBe("fit");
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+  });
+
+  it("重新打开 lightbox 缩放复位为 fit（缩放是查看态非持久态）", () => {
+    ui([TINY_PNG]);
+    const thumb = screen.getByRole("button");
+    fireEvent.click(thumb);
+    fireEvent.click(screen.getByRole("dialog").querySelector("img")!);
+    expect(screen.getByRole("dialog").getAttribute("data-zoom")).toBe("natural");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(thumb);
+    expect(screen.getByRole("dialog").getAttribute("data-zoom")).toBe("fit");
+  });
 });

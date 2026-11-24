@@ -1115,7 +1115,13 @@ html.light .bubble code.inline { color: var(--accent); }
   display: flex; align-items: center; justify-content: center;
   background: rgb(var(--void-rgb) / 0.85); backdrop-filter: blur(4px);
 }
-.img-lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 8px; }
+/* lightbox 经 portal 挂 body（回归修复 2026-11-24）：fixed/z-index 根级生效，
+   不再被消息流祖先（log-rise transform 动画层）囚禁裁剪/压层 */
+.img-lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 8px; cursor: zoom-in; }
+/* 100% 原大查看态：溢出可滚动平移（flex + margin:auto——小于容器时居中，
+   大于容器时全程可滚，规避 justify-content:center 起始边裁剪问题）*/
+.img-lightbox[data-zoom="natural"] { overflow: auto; }
+.img-lightbox[data-zoom="natural"] img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
 
 /* ═══ Toast（恢复提示，右上角——顶栏 48px 下方 16px，不遮挡 header 操作钮）═══ */
 .toast-zone { position: fixed; right: 16px; top: 64px; z-index: 70; display: flex; flex-direction: column; gap: 8px; }
