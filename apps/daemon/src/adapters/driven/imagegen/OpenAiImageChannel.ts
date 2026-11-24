@@ -35,6 +35,16 @@ export interface OpenAiImageChannelOptions {
   readonly getCredentialType: () => "api_key" | "oauth" | undefined;
   /** 订阅模式凭据（auth.json openai-codex provider OAuth 现值读面）。 */
   readonly getOauthToken?: () => { readonly accessToken: string; readonly accountId?: string } | undefined;
+  /**
+   * 订阅模式刷新感知读面（过期 token 修复批）：pi-ai 锁内刷新后返回现值
+   * （Models.getAuth 语义——刷新成功经 store.modify 落盘，返回后重读即新值；
+   * 未配置 → undefined；刷新失败 → throw）。缺席时退回 getOauthToken 原始
+   * 现值（测试形态；生产装配必注入——过期 access 直接发必 401）。
+   */
+  readonly getFreshOauthToken?: () =>
+    | Promise<{ readonly accessToken: string; readonly accountId?: string } | undefined>
+    | { readonly accessToken: string; readonly accountId?: string }
+    | undefined;
   /** 配置面模型 getter（imagegen_config.openaiModel；"" = 渠道内置默认）。 */
   readonly getModel?: () => string;
   /** 公开 API base（缺省官方；测试用）。 */
@@ -73,7 +83,7 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
   const backendBaseUrl = (options.backendBaseUrl ?? "https://chatgpt.com/backend-api/codex").replace(/\/+$/, "");
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
-  /** 凭证派生（优先序：openai-codex OAuth 订阅 > openai API key）。 */
+  /** 凭证派生（优先序：openai-codex OAuth 订阅 > openai API key）。同步原始读面（available/现状判定）。 */
   function resolveMode(): { mode: WireMode; token: string; accountId: string } | undefined {
     const oauth = options.getOauthToken?.();
     if (oauth !== undefined && oauth.accessToken.trim() !== "" && (oauth.accountId ?? "").trim() !== "") {
@@ -83,6 +93,46 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
       return { mode: "public-api", token: options.getApiKey() as string, accountId: "" };
     }
     return undefined;
+  }
+
+  /** 订阅登录态失效报错（刷新失败/凭据残缺同形——不静默回落 API key，防悄悄消耗按量付费额度）。 */
+  function subscriptionExpiredError(reason: string): Error {
+    return new Error(
+      `openai-codex 订阅登录态已失效（${reason}）——请重新订阅登录（设置 → 模型 → openai-codex → 订阅登录）`,
+    );
+  }
+
+  /**
+   * 请求路径凭证派生（generate/listModels）：订阅态在场时先经刷新感知读面取现值
+   * （过期 token 修复批——pi-ai 锁内刷新只活在 Models.getAuth，此前生图从不走它，
+   * access 过期后持续发旧 token 401）。刷新失败显式报错教重新登录，不回落 key。
+   */
+  async function resolveWire(): Promise<{ mode: WireMode; token: string; accountId: string } | undefined> {
+    const oauth = options.getOauthToken?.();
+    if (oauth !== undefined && oauth.accessToken.trim() !== "" && (oauth.accountId ?? "").trim() !== "") {
+      if (options.getFreshOauthToken === undefined) {
+        return { mode: "codex-backend", token: oauth.accessToken, accountId: oauth.accountId as string };
+      }
+      let fresh: Awaited<ReturnType<NonNullable<typeof options.getFreshOauthToken>>>;
+      try {
+        fresh = await options.getFreshOauthToken();
+      } catch (err) {
+        throw subscriptionExpiredError(`刷新失败：${(err as Error).message}`);
+      }
+      if (fresh === undefined) {
+        // 刷新感知读面报未配置（并发登出——权威读面）→ 订阅分支不成立，
+        // 不回头信原始读的残影，按派生优先序直接走 key 判据。
+        if (options.getCredentialType() === "api_key" && (options.getApiKey() ?? "").trim() !== "") {
+          return { mode: "public-api", token: options.getApiKey() as string, accountId: "" };
+        }
+        return undefined;
+      }
+      if (fresh.accessToken.trim() === "" || (fresh.accountId ?? "").trim() === "") {
+        throw subscriptionExpiredError("凭据残缺");
+      }
+      return { mode: "codex-backend", token: fresh.accessToken, accountId: fresh.accountId as string };
+    }
+    return resolveMode();
   }
 
   function headersOf(wire: { mode: WireMode; token: string; accountId: string }): Record<string, string> {
@@ -103,7 +153,7 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
       };
     },
     async listModels(): Promise<ImageGenModelListing> {
-      const wire = resolveMode();
+      const wire = await resolveWire();
       if (wire === undefined) throw new Error("openai 渠道不可用：未配置凭据");
       if (wire.mode === "codex-backend") {
         return { enumerable: false, models: [], note: CODEX_BACKEND_NON_ENUMERABLE_NOTE };
@@ -123,7 +173,7 @@ export function createOpenAiImageChannel(options: OpenAiImageChannelOptions): Im
       return { enumerable: true, models };
     },
     async generate(request: ImageGenRequest): Promise<ImageGenResult> {
-      const wire = resolveMode();
+      const wire = await resolveWire();
       if (wire === undefined) {
         throw new Error("openai 渠道不可用：未配置凭据（openai-codex 订阅登录态或 openai API key）");
       }

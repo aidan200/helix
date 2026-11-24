@@ -135,6 +135,77 @@ describe("OpenAiImageChannel · codex-backend 模式（订阅登录态）", () =
   });
 });
 
+describe("OpenAiImageChannel · 订阅态刷新感知（过期 token 修复批）", () => {
+  // 事故形态（2026-11-24 ex-sad 会话）：access 过期后生图持续发旧 token（401
+  // token expired），pi-ai 锁内刷新只活在 Models.getAuth——生图通道此前从不走它。
+  // 修复：请求路径（generate/listModels）经 getFreshOauthToken 刷新感知取值；
+  // available() 保持同步原始读（UI 态判定，不触发网络）。
+  test("⑪ generate 经 getFreshOauthToken 取新 token 发请求（不拿过期现值直接发）", async () => {
+    const rec = fetchRecorder({
+      "https://chatgpt.com/backend-api/codex/images/generations": () =>
+        json(200, { data: [{ b64_json: PNG_B64, mime_type: "image/png" }] }),
+    });
+    const channel = createOpenAiImageChannel({
+      getApiKey: () => undefined,
+      getCredentialType: () => undefined,
+      getOauthToken: () => ({ accessToken: "expired-token", accountId: "acct" }),
+      getFreshOauthToken: async () => ({ accessToken: "fresh-token", accountId: "acct" }),
+      fetchImpl: rec.impl,
+    });
+    await channel.generate({ prompt: "p" });
+    const headers = rec.calls[0]!.init!.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer fresh-token"); // 关键：新 token，非 expired-token
+    expect(headers["chatgpt-account-id"]).toBe("acct");
+  });
+
+  test("⑫ 刷新失败 → 显式报「订阅登录态已失效」教重新登录；不静默回落 API key、不发请求", async () => {
+    const rec = fetchRecorder({});
+    const channel = createOpenAiImageChannel({
+      getApiKey: () => "sk-payg",
+      getCredentialType: () => "api_key",
+      getOauthToken: () => ({ accessToken: "expired-token", accountId: "acct" }),
+      getFreshOauthToken: async () => {
+        throw new Error("invalid_grant");
+      },
+      fetchImpl: rec.impl,
+    });
+    expect(channel.generate({ prompt: "p" })).rejects.toThrow("订阅登录态已失效");
+    expect(rec.calls.length).toBe(0); // 不回落公开 API（防悄悄消耗按量付费额度）
+  });
+
+  test("⑬ getFreshOauthToken 返回 undefined（登录态已被删）→ 回落公开 API 模式", async () => {
+    const rec = fetchRecorder({
+      "https://api.openai.com/v1/images/generations": () =>
+        json(200, { data: [{ b64_json: PNG_B64, mime_type: "image/png" }] }),
+    });
+    const channel = createOpenAiImageChannel({
+      getApiKey: () => "sk-test",
+      getCredentialType: () => "api_key",
+      getOauthToken: () => ({ accessToken: "stale", accountId: "acct" }),
+      getFreshOauthToken: async () => undefined,
+      fetchImpl: rec.impl,
+    });
+    await channel.generate({ prompt: "p" });
+    expect(rec.calls[0]!.url).toContain("api.openai.com/v1/images/generations");
+  });
+
+  test("⑭ available/listModels 同规则：available 不触发刷新（同步面）；listModels 刷新失败同报失效", async () => {
+    let refreshCalls = 0;
+    const channel = createOpenAiImageChannel({
+      getApiKey: () => undefined,
+      getCredentialType: () => undefined,
+      getOauthToken: () => ({ accessToken: "expired-token", accountId: "acct" }),
+      getFreshOauthToken: async () => {
+        refreshCalls += 1;
+        throw new Error("invalid_grant");
+      },
+    });
+    expect(channel.available()).toEqual({ ok: true }); // 同步原始读：不 await、不触发刷新
+    expect(refreshCalls).toBe(0);
+    await expect(channel.listModels!()).rejects.toThrow("订阅登录态已失效");
+  });
+});
+
 describe("OpenAiImageChannel · public-api 模式（API key）", () => {
   const make = (rec: ReturnType<typeof fetchRecorder>, getModel?: () => string) =>
     createOpenAiImageChannel({ getApiKey: () => "sk-test", getCredentialType: () => "api_key", getModel, fetchImpl: rec.impl });

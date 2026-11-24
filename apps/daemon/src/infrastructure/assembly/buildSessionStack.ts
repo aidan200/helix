@@ -1116,6 +1116,17 @@ export async function buildSessionStack(deps: BuildSessionStackDeps): Promise<Se
               getApiKey: () => authStore.apiKeyOf("openai"),
               getCredentialType: () => authStore.credentialTypeOf("openai"),
               getOauthToken: () => authStore.oauthTokenOf("openai-codex"),
+              // 订阅态刷新感知读面（过期 token 修复批 2026-11-24）：pi-ai 锁内
+              // 刷新只活在 Models.getAuth，此前生图从不走它——access 过期后持续
+              // 发旧 token 401。getAuth 过期自动 refresh + store.modify 落盘；
+              // 未配置 → undefined（渠道回落 key 模式）；刷新失败 → throw
+              // （渠道报「订阅登录态已失效」教重新登录，不静默消耗按量 key）。
+              // 刷新后重读 auth.json 即新值（credentialsFromToken 恒带 accountId）。
+              getFreshOauthToken: async () => {
+                const resolved = await catalog.modelsView().getAuth("openai-codex");
+                if (resolved === undefined) return undefined;
+                return authStore.oauthTokenOf("openai-codex");
+              },
               getModel: () => deps.imageGenConfig?.current().openaiModel ?? "",
             }),
             createGoogleImageChannel({
