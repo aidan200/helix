@@ -107,6 +107,40 @@ describe("ImageStrip 多级缩放与关闭（2026-11-24 交互修复批）", () 
   });
 });
 
+describe("ImageStrip 滚动层隔离（2026-11-24 ✕ 钮定位修复批）", () => {
+  it("✕ 钮是 lightbox 直子（不在滚动 viewport 层内——平移/滚动不带走按钮）", () => {
+    render(
+      <I18nProvider>
+        <ImageStrip images={[IMG1]} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "放大图片" }));
+    const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
+    const viewport = lightbox.querySelector<HTMLElement>(".img-lightbox-viewport")!;
+    const closeBtn = lightbox.querySelector<HTMLElement>(".img-lightbox-close")!;
+    // 结构断言：viewport 与 ✕ 钮是 lightbox 平级直子；钮不在 viewport 内
+    expect(viewport.parentElement).toBe(lightbox);
+    expect(closeBtn.parentElement).toBe(lightbox);
+    expect(viewport.contains(closeBtn)).toBe(false);
+    // 钮在 viewport 之后（右侧同层叠序，遮罩层之上）
+    expect(lightbox.lastElementChild).toBe(closeBtn);
+  });
+
+  it("点 viewport 空白处（图片外）关闭——关闭面随滚动层拆分保持", () => {
+    render(
+      <I18nProvider>
+        <ImageStrip images={[IMG1]} />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "放大图片" }));
+    const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
+    const viewport = lightbox.querySelector<HTMLElement>(".img-lightbox-viewport")!;
+    // 点 viewport 空白（非 img）即遮罩语义
+    fireEvent.click(viewport);
+    expect(document.querySelector(".img-lightbox")).toBeNull();
+  });
+});
+
 describe("ImageStrip 基线回归（前批已绿面，防退化）", () => {
   it("缩略图点击打开 lightbox；Esc 关闭", () => {
     render(
@@ -120,7 +154,7 @@ describe("ImageStrip 基线回归（前批已绿面，防退化）", () => {
     expect(document.querySelector(".img-lightbox")).toBeNull();
   });
 
-  it("点遮罩关闭（点大图本体不关）", () => {
+  it("点遮罩关闭（viewport 空白处；点大图本体/✕ 钮不关）", () => {
     render(
       <I18nProvider>
         <ImageStrip images={[IMG1]} />
@@ -128,7 +162,12 @@ describe("ImageStrip 基线回归（前批已绿面，防退化）", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "放大图片" }));
     const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
-    fireEvent.click(lightbox); // 遮罩本体
+    const viewport = lightbox.querySelector<HTMLElement>(".img-lightbox-viewport")!;
+    // 点大图本体不关
+    fireEvent.click(viewport.querySelector("img")!);
+    expect(document.querySelector(".img-lightbox")).not.toBeNull();
+    // 点 viewport 空白关闭
+    fireEvent.click(viewport);
     expect(document.querySelector(".img-lightbox")).toBeNull();
   });
 

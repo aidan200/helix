@@ -109,18 +109,21 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
             aria-modal="true"
             aria-label={t("chat.attach.enlarge")}
             tabIndex={-1}
-            onClick={(e) => {
-              // 点遮罩才关：大图本体/✕ 钮（各自 stopPropagation）不关
-              if (e.target === e.currentTarget) setEnlarged(null);
-            }}
           >
-            <img
-              src={current}
-              alt={t("chat.attach.imageAlt", { n: (enlarged ?? 0) + 1 })}
-              title={t("chat.attach.zoomHint", { level: zoom === "fit" ? "fit" : `${zoom}×` })}
-              draggable={false}
-              onClick={stepZoom}
-            />
+            {/* 滚动 viewport 层：独立于 ✕ 钮（2026-11-24）——缩放档下平移/
+                滚动只作用于本层，钮物理上滚不走；点本层空白（非 img）= 遮罩
+                关闭语义。父层 backdrop-filter 使 fixed 退化，钮不用 fixed。 */}
+            <div className="img-lightbox-viewport" onClick={(e) => {
+              if (e.target === e.currentTarget) setEnlarged(null);
+            }}>
+              <img
+                src={current}
+                alt={t("chat.attach.imageAlt", { n: (enlarged ?? 0) + 1 })}
+                title={t("chat.attach.zoomHint", { level: zoom === "fit" ? "fit" : `${zoom}×` })}
+                draggable={false}
+                onClick={stepZoom}
+              />
+            </div>
             <button
               type="button"
               className="img-lightbox-close"

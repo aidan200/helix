@@ -1121,19 +1121,29 @@ html.light .bubble code.inline { color: var(--accent); }
 .img-lightbox.no-select, .img-lightbox.no-select * { user-select: none; -webkit-user-select: none; }
 .img-lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 8px; cursor: zoom-in; }
 /* 多级缩放（2026-11-24）：数值档 = 原大倍率 transform scale（fit 档适应窗口）；
-   4× 长边 6144px 供细节检视；溢出可拖动滚动平移（flex + margin:auto——
-   小于容器时居中，大于容器时全程可滚，规避 justify-content:center 起始边裁剪）*/
-.img-lightbox[data-zoom="1"], .img-lightbox[data-zoom="2"], .img-lightbox[data-zoom="4"] { overflow: auto; }
-.img-lightbox[data-zoom="1"] img { max-width: none; max-height: none; margin: auto; transform: scale(1); cursor: zoom-out; }
-.img-lightbox[data-zoom="2"] img { max-width: none; max-height: none; margin: auto; transform: scale(2); cursor: zoom-out; }
-.img-lightbox[data-zoom="4"] img { max-width: none; max-height: none; margin: auto; transform: scale(4); cursor: zoom-out; }
+   4× 长边 6144px 供细节检视；溢出可拖动滚动平移。
+   滚动 viewport 层独立（2026-11-24）：父层 backdrop-filter 使 fixed 退化，
+   ✕ 钮不进滚动层（absolute 挂 lightbox 右上角，平移/滚动带不走）*/
+.img-lightbox { position: fixed; }
+.img-lightbox-viewport {
+  position: absolute; inset: 0; overflow: auto;
+  display: flex; align-items: center; justify-content: center;
+}
+.img-lightbox-viewport img { max-width: 90vw; max-height: 90vh; border-radius: 8px; cursor: zoom-in; }
+.img-lightbox[data-zoom="1"] .img-lightbox-viewport,
+.img-lightbox[data-zoom="2"] .img-lightbox-viewport,
+.img-lightbox[data-zoom="4"] .img-lightbox-viewport { overflow: auto; }
+.img-lightbox[data-zoom="1"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(1); cursor: zoom-out; }
+.img-lightbox[data-zoom="2"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(2); cursor: zoom-out; }
+.img-lightbox[data-zoom="4"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; transform: scale(4); cursor: zoom-out; }
 
-/* ✕ 关闭钮：lightbox 右下角常驻（关闭语义与缩放分离——防误触）*/
+/* ✕ 关闭钮：lightbox 右上角常驻（absolute——父层 backdrop-filter 下 fixed 退化
+   相对 lightbox 定位，lightbox 即全视口，等效固定；不在滚动层内，平移带不走）*/
 .img-lightbox-close {
-  position: fixed; right: 20px; bottom: 20px; z-index: 91;
-  width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px;
+  position: absolute; right: 16px; top: 16px; z-index: 91;
+  width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
   background: rgb(var(--void-rgb) / 0.6); color: var(--text-dim);
-  font-size: 16px; line-height: 1; cursor: pointer;
+  font-size: 15px; line-height: 1; cursor: pointer;
 }
 .img-lightbox-close:hover { background: rgb(var(--void-rgb) / 0.85); color: var(--text); }
 
