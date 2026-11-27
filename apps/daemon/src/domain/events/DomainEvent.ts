@@ -133,7 +133,8 @@ export interface SteerDiscardedPayload {
 }
 
 export interface TurnCompletedPayload {
-  readonly reason: "done" | "aborted" | "steerDrained" | "daemon_restarted";
+  /** done=正常收口；stalled=零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340）；aborted/steerDrained/daemon_restarted 同名语义。 */
+  readonly reason: "done" | "stalled" | "aborted" | "steerDrained" | "daemon_restarted";
   readonly replyEntryId?: string;
 }
 

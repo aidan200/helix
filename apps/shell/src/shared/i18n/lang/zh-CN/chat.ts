@@ -10,6 +10,9 @@ export const chat = {
     notify: {
       system: {
         turnDoneBody: "回完了",
+        // E-340 零产出/中断收口文案（stalled=模型停火零回复；aborted=被中断/出错）
+        turnStalledBody: "那边好像停了，没发出内容",
+        turnAbortedBody: "这轮被中断了",
         untitledSession: "一个对话",
       },
     },

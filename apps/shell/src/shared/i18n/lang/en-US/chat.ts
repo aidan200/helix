@@ -10,6 +10,9 @@ export const chat = {
     notify: {
       system: {
         turnDoneBody: "Reply ready",
+        // E-340 零产出/中断收口文案（与 zh-CN 同构）
+        turnStalledBody: "Looks like it stalled without replying",
+        turnAbortedBody: "This turn was interrupted",
         untitledSession: "A conversation",
       },
     },

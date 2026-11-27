@@ -733,9 +733,23 @@ export class ChatService implements ChatPort {
     }
   }
 
-  /** agent_end：run 收口入口（abort→interrupted / 正常→completed）+ 回 idle。 */
+  /** agent_end：run 收口入口（abort→interrupted / 正常→completed 或 stalled）+ 回 idle。 */
   private settleAgentRun(): void {
-    this.settleRunEnd(this.lifecycle.current === "aborting" ? "aborted" : "done");
+    this.settleRunEnd(this.lifecycle.current === "aborting" ? "aborted" : this.turnHadAssistantReply() ? "done" : "stalled");
+  }
+
+  /** 零产出收口判定（E-340）：本轮 open turn 内有无任何 assistant 正文 Entry。
+   *  有→done（正常回复）；无→stalled（模型停火：纯 thinking 收口/空消息——
+   *  GLM 家族工具调用泄漏进 reasoning 通道的停滞形态）。中轮收口不适用
+   *  （steerDrained 走 finishOpenTurn 独立链，不经本判定）。 */
+  private turnHadAssistantReply(): boolean {
+    const open = this.session.openTurn;
+    if (open === null) return true; // 无开轮不判定（防御：保持 done 不变语义）
+    // message 变体无 kind 判别键（SessionSnapshot 联合注释）——以 "role" in 收窄；
+    // 空 text 的 assistant Entry 也计入（消息落地即产出事实，不以字数深判）
+    return this.session.entryList().some(
+      (e) => "role" in e && e.role === "assistant" && e.turnId === open.id,
+    );
   }
 
   /** run 结束统一收口：Turn 终态 + 生命周期 idle。 */
@@ -750,7 +764,9 @@ export class ChatService implements ChatPort {
         this.publish<TurnCompletedPayload>("turn.interrupted", { reason: "aborted", replyEntryId: undefined });
       } else {
         this.session.completeTurn(this.now());
-        this.publish<TurnCompletedPayload>("turn.completed", { reason: "done", replyEntryId: undefined });
+        // stalled 同走 complete（轮次正常终态——停滞不是中断，时间轴无红条；
+        // 区分只在事件 reason，通知面据此换文案）
+        this.publish<TurnCompletedPayload>("turn.completed", { reason, replyEntryId: undefined });
       }
       this.deps.turnDiff?.onTurnEnd(diffTurnId, reason === "aborted" ? "interrupted" : "completed", this.now()); // T2 turn diff：收轮冻结挂点
     }

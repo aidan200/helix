@@ -633,3 +633,45 @@ describe("⑥ closure/steer 注入来源区分（T11a：source 贯通 Entry/事�
     expect(payloadSource(completed)).toBe("closure");
   });
 });
+
+describe("⑨ 零产出收口判定（E-340：stalled reason——模型停火不再伪装 done）", () => {
+  const turnCompleted = (publisher: RecordingPublisher) =>
+    publisher.domainEvents.find((e) => e.type === "turn.completed");
+
+  test("正常回复轮 → reason=done（既有语义不变）", async () => {
+    const engine = new FakeAgentEngine({ replies: [{ text: "正常回复。" }] });
+    const { chat, publisher } = makeChat(engine);
+    await chat.sendMessage("问点东西");
+    const ev = turnCompleted(publisher);
+    expect((ev?.payload as { reason?: string }).reason).toBe("done");
+  });
+
+  test("停火轮（纯 thinking + 空 assistant 消息自然收尾）→ reason=stalled + 轮次仍 completed 终态", async () => {
+    const engine = new FakeAgentEngine({
+      replies: [{ stall: true, thinking: "想下一步调 bash 查一下……<tool_calls:6124c78e>" }],
+    });
+    const { chat, publisher } = makeChat(engine);
+    await chat.sendMessage("继续干活");
+    const ev = turnCompleted(publisher);
+    expect((ev?.payload as { reason?: string }).reason).toBe("stalled");
+    // 轮次终态仍 completed（停滞非中断，时间轴无红条）；区分只在事件 reason
+    const lastTurn = chat.sessionView.turnList().at(-1);
+    expect(lastTurn?.status).toBe("completed");
+  });
+
+  test("工具轮后停火（有中间回复但尾部哑火）→ 整轮 stalled（判定粒度=本轮全部 assistant Entry）", async () => {
+    const engine = new FakeAgentEngine({
+      replies: [
+        {
+          toolCalls: [{ toolName: "bash", result: "ok" }],
+          stall: true,
+          thinking: "先查再停",
+        },
+      ],
+    });
+    const { chat, publisher } = makeChat(engine);
+    await chat.sendMessage("再干一轮");
+    const ev = turnCompleted(publisher);
+    expect((ev?.payload as { reason?: string }).reason).toBe("stalled");
+  });
+});

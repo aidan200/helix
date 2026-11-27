@@ -227,6 +227,33 @@ describe("SystemNotifyBridge：chat.turn.completed 面", () => {
     emitTurn("s-bg");
     expect(nativeSystemNotify).not.toHaveBeenCalled();
   });
+
+  // E-340：正文按收口形态分流——停滞/中断不再伪装「回完了"
+  it("reason=stalled → 正文=停火文案（不拿中间播报充当正文）", () => {
+    ui();
+    emitTurn("s-bg", { turnId: "t1", reason: "stalled", lastReplyExcerpt: "半截中间播报" });
+    expect(nativeSystemNotify).toHaveBeenCalledWith(
+      "重构登录",
+      "那边好像停了，没发出内容",
+      "default",
+    );
+  });
+
+  it("reason=aborted → 正文=中断文案", () => {
+    ui();
+    emitTurn("s-bg", { turnId: "t1", reason: "aborted" });
+    expect(nativeSystemNotify).toHaveBeenCalledWith("重构登录", "这轮被中断了", "default");
+  });
+
+  it("无 reason 字段（旧 daemon）→ 回退 completed 语义（摘录/回完了）", () => {
+    ui();
+    emitTurn("s-bg", { lastReplyExcerpt: "旧 daemon 的回复摘录" });
+    expect(nativeSystemNotify).toHaveBeenCalledWith(
+      "重构登录",
+      "旧 daemon 的回复摘录",
+      "default",
+    );
+  });
 });
 
 describe("SystemNotifyBridge：voiceCovered 语音覆盖（§17.41——管家语音会播时跳过系统通知）", () => {

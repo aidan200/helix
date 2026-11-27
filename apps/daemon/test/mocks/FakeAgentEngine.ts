@@ -67,6 +67,10 @@ export interface ScriptedTurn {
   };
   /** turn 边界 compaction 失败注入（emit engine_error，会话继续，T3.1）。 */
   compactionError?: string;
+  /** 停火收口（E-340）：只发 thinking 块，随后空 assistant 消息自然收尾——
+   *  镜像 GLM 家族停滞形态（真 tail：thinking_end 后 message_end(assistant,
+   *  空文本) → turn_end → agent_end，无 error）。文本流被跳过。 */
+  stall?: boolean;
 }
 
 export interface FakeAgentEngineOptions {
@@ -330,8 +334,10 @@ export class FakeAgentEngine implements AgentEnginePort {
     }
 
     // assistant 流式生成（thinking 块先行 → 分片 message_update；T3.1）
-    const text = script.text ?? this.defaultReply(user.text);
-    const chunks = splitChunks(text);
+    // E-340 stall 剧本：只走 thinking 块，空 assistant 消息自然收尾（镜像
+    // GLM 家族停滞形态——真 tail 无文本流无 error）
+    const text = script.stall === true ? "" : script.text ?? this.defaultReply(user.text);
+    const chunks = script.stall === true ? [] : splitChunks(text);
     const delayMs = script.chunkDelayMs ?? this.defaultChunkDelayMs;
     this.emit({ type: "message_start", role: "assistant", source: user.source });
     const thinking = script.thinking ?? "";

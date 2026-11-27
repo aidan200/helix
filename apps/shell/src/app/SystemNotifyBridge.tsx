@@ -117,13 +117,23 @@ export default function SystemNotifyBridge() {
         topo?.background?.[sid]?.title ??
         topo?.list?.find((m) => m.sessionId === sid)?.title ??
         "";
-      // 正文：assistant 摘录优先（daemon 单源投影，80 码点单行）；缺席
-      // （旧 daemon / 本轮无 assistant 文本 / 空 turn）回退固定白话标签
-      const rawExcerpt = (event.payload as { lastReplyExcerpt?: unknown }).lastReplyExcerpt;
-      const body =
-        typeof rawExcerpt === "string" && rawExcerpt !== ""
-          ? rawExcerpt
-          : t("chat.notify.system.turnDoneBody");
+      // 正文按收口形态分流（E-340）：completed=摘录优先（daemon 单源投影，
+      // 80 码点单行）缺省回退「回完了」；stalled=零产出收口（模型停火零
+      // 回复——不再拿本轮中间播报充当正文）；aborted=中断。旧 daemon 无
+      // reason 字段回退 completed（additive）。
+      const reason = (event.payload as { reason?: unknown }).reason;
+      let body: string;
+      if (reason === "stalled") {
+        body = t("chat.notify.system.turnStalledBody");
+      } else if (reason === "aborted") {
+        body = t("chat.notify.system.turnAbortedBody");
+      } else {
+        const rawExcerpt = (event.payload as { lastReplyExcerpt?: unknown }).lastReplyExcerpt;
+        body =
+          typeof rawExcerpt === "string" && rawExcerpt !== ""
+            ? rawExcerpt
+            : t("chat.notify.system.turnDoneBody");
+      }
       deliver(
         title !== "" ? title : t("chat.notify.system.untitledSession"),
         body,

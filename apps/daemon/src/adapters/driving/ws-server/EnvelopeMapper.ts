@@ -141,8 +141,9 @@ function buildEnvelope(event: DomainEvent, ctx?: EventMapContext): EventEnvelope
         type: "chat.turn.completed",
         payload: {
           turnId: event.turnId ?? ctx?.fallbackTurnId ?? "",
-          // 领域 done/steerDrained → 协议 completed（steerDrained 是正常收口）
-          reason: p.reason === "aborted" ? "aborted" : "completed",
+          // 领域 done/steerDrained → 协议 completed（steerDrained 是正常收口）；
+          // stalled → stalled（零产出收口：通知面换文案——E-340）；aborted 同名
+          reason: p.reason === "aborted" ? "aborted" : p.reason === "stalled" ? "stalled" : "completed",
           // assistant 摘录透传（缺席 = 本轮无 assistant 文本——additive 字段
           // 不携带键，旧消费面安全）
           ...(ctx?.lastReplyExcerpt !== undefined ? { lastReplyExcerpt: ctx.lastReplyExcerpt } : {}),

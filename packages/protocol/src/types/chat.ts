@@ -12,8 +12,8 @@ export type ChatRole = "user" | "assistant";
  */
 export type SteerState = "queued" | "drained";
 
-/** 轮次结束原因（chat.turn.completed.reason） */
-export type TurnCompletionReason = "completed" | "aborted";
+/** 轮次结束原因（chat.turn.completed.reason）；stalled=零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340） */
+export type TurnCompletionReason = "completed" | "stalled" | "aborted";
 
 /**
  * 注入来源（v0.11 批内补登，T11a closure/steer source 贯通）：helix 自有
