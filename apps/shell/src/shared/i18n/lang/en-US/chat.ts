@@ -167,6 +167,8 @@ export const chat = {
       copyTurn: "Copy this reply",
       copied: "Copied",
       copyFailed: "Copy failed",
+      // turn-echo 批：本地 echo 等待图标无障碍标签
+      sending: "Sending",
     },
     tool: {
       running: "Running",

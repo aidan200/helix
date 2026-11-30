@@ -60,6 +60,7 @@ const REQUIRED_KEYS = [
   "chat.restore.toast",
   "chat.restore.toastSub",
   "chat.msg.you",
+  "chat.msg.sending",
   "chat.msg.agent",
   "chat.tool.running",
   "chat.tool.done",

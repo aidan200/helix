@@ -18,14 +18,17 @@ import type {
 
 /** chat.send：既有会话发送（信封 sessionId = 活跃会话）。
  *  T9（v0.10）：images 可选——未传时省略（传空数组 [] 仍按携带出帧，
- *  additive 纪律：只判 undefined 不加空数组特判）。 */
-export function chatSendCommand(text: string, sessionId: string, images?: readonly string[]): ChatSendCommand {
-  return {
-    v: PROTOCOL_VERSION,
-    type: "chat.send",
-    sessionId,
-    payload: images === undefined ? { text } : { text, images },
-  };
+ *  additive 纪律：只判 undefined 不加空数组特判）。
+ *  turn-echo 批：clientId 可选——本地 echo 对账键，仅非空 string 携带。 */
+export function chatSendCommand(
+  text: string,
+  sessionId: string,
+  images?: readonly string[],
+  clientId?: string,
+): ChatSendCommand {
+  const payload: ChatSendCommand["payload"] = images === undefined ? { text } : { text, images };
+  if (clientId !== undefined && clientId !== "") payload.clientId = clientId;
+  return { v: PROTOCOL_VERSION, type: "chat.send", sessionId, payload };
 }
 
 /** chat.send 草稿首条消息：无信封 sessionId + draft:true（契约 B §1.5）。
@@ -34,13 +37,16 @@ export function chatSendCommand(text: string, sessionId: string, images?: readon
  *  model 键——daemon 侧不再需要空防御兜底）。
  *  T9（v0.10）：images 可选——三可选共存（draft + model + images）。
  *  P1 T4：mode 可选——仅非 default 携带（DEFAULT_MODE_ID 走协议缺省，
- *  减少帧噪音；建会话定格链消费，此后无写路径）。 */
+ *  减少帧噪音；建会话定格链消费，此后无写路径）。
+ *  turn-echo 批：clientId 可选——本地 echo 对账键（草稿态 echo 被建会话快照
+ *  整体替换，快照路回带 clientId 供识别），仅非空 string 携带。 */
 export function chatSendDraftCommand(
   text: string,
   model?: string,
   images?: readonly string[],
   mode?: string,
   mainAgent?: string,
+  clientId?: string,
 ): ChatSendCommand {
   const payload: ChatSendCommand["payload"] = { text, draft: true };
   if (model !== undefined && model !== "") payload.model = model; // 空串 = 未选模型（不携带，帧噪音最小）
@@ -48,6 +54,7 @@ export function chatSendDraftCommand(
   if (mode !== undefined && mode !== DEFAULT_MODE_ID) payload.mode = mode;
   // mainAgent 绑定批：草稿所选主 agent 随首条上送；缺省 kind 不带（协议缺省，减帧噪音）
   if (mainAgent !== undefined && mainAgent !== DEFAULT_MAIN_AGENT) payload.mainAgent = mainAgent;
+  if (clientId !== undefined && clientId !== "") payload.clientId = clientId;
   return { v: PROTOCOL_VERSION, type: "chat.send", payload };
 }
 

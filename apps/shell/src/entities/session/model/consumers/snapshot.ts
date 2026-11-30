@@ -375,7 +375,12 @@ export function applySnapshotEvent(s: SessionState, event: EventEnvelope, _ts?: 
       const snapThinking = (snap as { thinking?: ThinkingSlice }).thinking;
       return {
         ...s,
-        entries: mainEntries, // 整体替换：重连恢复全量来自 daemon（无本地补齐）；F1.6 分流见上
+        entries: mainEntries, // 整体替换：重连恢复全量来自 daemon（无本地补齐）；F1.6 分流见上。
+        // turn-echo 批：快照为落盘终态——本地 echo（local:*）随整体替换天然清除；
+        // 在途快照同步清位（echo 已不在时间轴，若 daemon 稍后回 connection.error
+        // 归因 chat.send，无 pendingSend 则不误恢复草稿/不误移权威条目——此前
+        // pendingSend 跨快照残留是现行隐患，本批顺手收口）
+        pendingSend: null,
         // steer 队列坞重建（drain 落盘语义）：快照 pendingSteer 为权威（additive——
         // 新 daemon 携带）；缺省回退 entries 抽取的 queued 条目（旧 daemon/旧数据兼容）
         steerQueue: steerQueueFromSnapshot(snap, queuedSteerEntries),

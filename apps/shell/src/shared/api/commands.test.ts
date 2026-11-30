@@ -348,3 +348,28 @@ describe("config.proxy 族构造器（网络代理批）", () => {
     expect(both.sessionId).toBeUndefined();
   });
 });
+
+// ── turn-echo 批：chat.send.clientId 可选位（E-84 additive 纪律：只判 undefined/空串）──
+
+describe("chatSend 族 clientId 载荷（turn-echo：本地 echo 对账键）", () => {
+  it("chatSendCommand：clientId 非空 → payload.clientId 携带；缺省/空串 → 无 key", () => {
+    expect(chatSendCommand("hi", "s1", undefined, "local:1").payload).toEqual({ text: "hi", clientId: "local:1" });
+    expect(chatSendCommand("hi", "s1", undefined, undefined).payload).toEqual({ text: "hi" });
+    expect(chatSendCommand("hi", "s1", undefined, "").payload).toEqual({ text: "hi" });
+    // 与 images 共存
+    expect(chatSendCommand("看图", "s1", ["data:image/png;base64,AAAA"], "local:2").payload).toEqual({
+      text: "看图",
+      images: ["data:image/png;base64,AAAA"],
+      clientId: "local:2",
+    });
+  });
+
+  it("chatSendDraftCommand：clientId 非空 → 携带（草稿首条路径）；缺省 → 无 key", () => {
+    expect(chatSendDraftCommand("hi", undefined, undefined, undefined, undefined, "local:1").payload).toEqual({
+      text: "hi",
+      draft: true,
+      clientId: "local:1",
+    });
+    expect(chatSendDraftCommand("hi").payload).toEqual({ text: "hi", draft: true });
+  });
+});

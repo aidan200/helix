@@ -184,15 +184,38 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
           nextLocalSeq: state.nextLocalSeq + 1,
         };
       }
-      // turn 模式不做本地 echo：气泡由 daemon 的 chat.message.completed 投影
-      //（含 images——T9：user 气泡缩略图由权威事件投影，非本地 echo）。
-      // 零静默丢消息批：置在途快照（daemon 拒绝回执恢复草稿/附件的依据；
-      // message.completed user 到达清位）——失败路径用户不再“消息凭空消失”。
+      // turn 模式本地 echo（turn-echo 批）：发送即显示——气泡立即入时间轴（位置/
+      // 样式与权威条目一致，仅正文尾随等待图标，UI 按 LOCAL_PREFIX 判别），
+      // daemon message.completed(user) 按 clientId 对账换权威条目（草稿态则被
+      // 建会话快照整体替换）。id = clientId = chat.send.clientId（命令与 echo 同源）。
+      // 零静默丢消息批：置在途快照（daemon 拒绝回执恢复草稿/附件 + 移除 echo 的
+      // 依据；message.completed user 到达清位）——失败路径气泡收回 + 草稿回位。
+      // action.clientId 缺席（旧调用面/重放）：不 echo、维持旧「等权威帧」行为。
+      const clientId = action.clientId;
+      const echo: MessageEntryDto | null =
+        clientId === undefined
+          ? null
+          : {
+              kind: "message",
+              id: clientId,
+              role: "user",
+              content: text,
+              ts: action.ts,
+              clientId,
+              ...(action.images !== undefined && action.images.length > 0 ? { images: [...action.images] } : {}),
+            };
       return {
         ...state,
         draft: "",
         attachments: [],
-        pendingSend: { text, images: action.images === undefined ? [] : [...action.images], ts: action.ts },
+        entries: echo === null ? state.entries : [...state.entries, echo],
+        nextLocalSeq: echo === null ? state.nextLocalSeq : state.nextLocalSeq + 1,
+        pendingSend: {
+          text,
+          images: action.images === undefined ? [] : [...action.images],
+          ts: action.ts,
+          ...(clientId !== undefined ? { clientId } : {}),
+        },
       };
     }
     case "session/new-draft":

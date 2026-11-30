@@ -761,3 +761,136 @@ describe("零静默丢消息 · pendingSend 与失败恢复", () => {
     expect(consumed.sendError).toBeNull();
   });
 });
+
+// ── turn-echo 批：turn 模式本地 echo（发送即显示）+ clientId 对账 + 失败收回 ──
+
+describe("turn-echo · 本地 echo 入时间轴 / 权威对账 / 失败收回 / 兜底清理", () => {
+  const IMG = "data:image/png;base64,QUJD";
+  const LOCAL = "local:1";
+
+  function userCompleted(entry: Partial<MessageEntryDto> & { id: string }): SessionAction {
+    return ev({
+      v: 0,
+      type: "chat.message.completed",
+      payload: { entry: { kind: "message", role: "user", content: "看图", ts: 9, ...entry } },
+    });
+  }
+
+  function connError(message: string): SessionAction {
+    return ev({
+      v: 0,
+      sessionId: "__system__",
+      channel: "notification",
+      type: "connection.error",
+      payload: { code: "command.invalid_payload", message },
+    });
+  }
+
+  it("ui/send（turn，带 clientId）→ echo 立即入 entries（id=clientId，携带 clientId/images）+ nextLocalSeq 递增 + pendingSend.clientId", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG], clientId: LOCAL }], idle);
+    expect(sent.entries).toHaveLength(1);
+    expect(sent.entries[0]).toEqual({
+      kind: "message", id: LOCAL, role: "user", content: "看图", ts: 7, clientId: LOCAL, images: [IMG],
+    });
+    expect(sent.nextLocalSeq).toBe(idle.nextLocalSeq + 1);
+    expect(sent.pendingSend).toEqual({ text: "看图", images: [IMG], ts: 7, clientId: LOCAL });
+    expect(sent.draft).toBe("");
+    expect(sent.attachments).toEqual([]);
+  });
+
+  it("ui/send（turn，不带 clientId——旧调用面/重放）→ 不 echo，维持「等权威帧」旧行为", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7 }], idle);
+    expect(sent.entries).toHaveLength(0);
+    expect(sent.pendingSend).toEqual({ text: "看图", images: [], ts: 7 });
+  });
+
+  it("chat.message.completed（user，回带 clientId）→ echo 原位换权威条目（id e<N> / ts 权威）+ pendingSend 清位", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const prior = msg("e0", "assistant", "前文", 5);
+    const withPrior = run([ev({ v: 0, type: "chat.message.completed", payload: { entry: prior } })], idle);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG], clientId: LOCAL }], withPrior);
+    expect(sent.entries.map((e) => e.id)).toEqual(["e0", LOCAL]);
+    const accepted = run([userCompleted({ id: "e1", clientId: LOCAL, ts: 8 })], sent);
+    // 原位替换（非追加、非双份）：位置保持，id/ts 以 daemon 为准
+    expect(accepted.entries.map((e) => e.id)).toEqual(["e0", "e1"]);
+    expect((accepted.entries[1] as MessageEntryDto).ts).toBe(8);
+    expect(accepted.pendingSend).toBeNull();
+  });
+
+  it("对账幂等：同帧重放不双份、不误伤权威条目（权威条目也带 clientId 但 id 非 LOCAL）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, clientId: LOCAL }], idle);
+    const once = run([userCompleted({ id: "e1", clientId: LOCAL })], sent);
+    const twice = run([userCompleted({ id: "e1", clientId: LOCAL })], once);
+    expect(twice.entries).toEqual(once.entries);
+    expect(twice.entries.map((e) => e.id)).toEqual(["e1"]);
+  });
+
+  it("他端发送（无本地 echo，帧带 clientId）→ upsertEntry 追加（多窗口一致性）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const other = run([userCompleted({ id: "e7", clientId: "local:99", ts: 50 })], idle);
+    expect(other.entries.map((e) => e.id)).toEqual(["e7"]);
+  });
+
+  it("daemon 拒绝（connection.error 归因 chat.send）→ echo 从时间轴移除（气泡收回）+ 草稿/附件恢复 + sendError", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG], clientId: LOCAL }], idle);
+    const rejected = run([connError("第 1 张图片超过 2MB 上限（命令 chat.send）")], sent);
+    expect(rejected.entries).toHaveLength(0); // 气泡收回
+    expect(rejected.draft).toBe("看图"); // 输入框恢复
+    expect(rejected.attachments).toEqual([IMG]);
+    expect(rejected.pendingSend).toBeNull();
+    expect(rejected.sendError).not.toBeNull();
+  });
+
+  it("他命令归因错误不移 echo（在途快照与气泡都保留）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, clientId: LOCAL }], idle);
+    const other = run([connError("代理地址不可用（命令 config.set_proxy）")], sent);
+    expect(other.entries.map((e) => e.id)).toEqual([LOCAL]);
+    expect(other.pendingSend?.clientId).toBe(LOCAL);
+  });
+
+  it("旧 daemon 兜底：turn.started 到达 → 未对账 LOCAL user echo 清除（权威条目已到或将到）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, clientId: LOCAL }], idle);
+    // 旧 daemon 的 user completed 不带 clientId → 对不上 echo → upsert 追加（此时双份）
+    const noReconcile = run([userCompleted({ id: "e1" })], sent);
+    expect(noReconcile.entries.map((e) => e.id)).toEqual([LOCAL, "e1"]);
+    // turn.started 兜底清 LOCAL → 只剩权威
+    const started = run([ev({ v: 0, type: "chat.turn.started", payload: { turnId: "t1" } })], noReconcile);
+    expect(started.entries.map((e) => e.id)).toEqual(["e1"]);
+    expect(started.currentTurnId).toBe("t1");
+  });
+
+  it("终态兜底：agent.state.changed(idle) → 未对账 LOCAL user echo 清除（帧丢失/旧 daemon 残留）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, clientId: LOCAL }], idle);
+    const running = run([ev({ v: 0, type: "agent.state.changed", payload: { state: "running" } })], sent);
+    expect(running.entries.map((e) => e.id)).toEqual([LOCAL]); // 非终态不清
+    const done = run([ev({ v: 0, type: "agent.state.changed", payload: { state: "idle" } })], running);
+    expect(done.entries).toHaveLength(0);
+  });
+
+  it("快照重建 → entries 整体替换（echo 随之清除）+ pendingSend 清位（此前跨快照残留隐患收口）", () => {
+    const idle = run([welcome(), snapshotOf([])]);
+    const sent = run([{ type: "ui/send", text: "看图", mode: "turn", ts: 7, images: [IMG], clientId: LOCAL }], idle);
+    const authoritative = msg("e1", "user", "看图", 8);
+    const rebuilt = run([snapshotOf([authoritative], { sessionId: "sess-1" })], sent);
+    expect(rebuilt.entries.map((e) => e.id)).toEqual(["e1"]);
+    expect(rebuilt.pendingSend).toBeNull();
+    // 快照后迟到的拒绝回执：无 pendingSend → 不误恢复草稿、不误移权威条目
+    const late = run([connError("超限（命令 chat.send）")], rebuilt);
+    expect(late.draft).toBe("");
+    expect(late.entries.map((e) => e.id)).toEqual(["e1"]);
+  });
+
+  it("steer 分支零影响：ui/send(steer) 不进 entries（队列坞语义不变）", () => {
+    const ready = run([welcome(), snapshotOf([]), ev({ v: 0, type: "agent.state.changed", payload: { state: "running" } })]);
+    const sent = run([{ type: "ui/send", text: "补充", mode: "steer", ts: 7, clientId: "local:5" }], ready);
+    expect(sent.entries).toHaveLength(0);
+    expect(sent.steerQueue.map((i) => i.id)).toEqual(["local:1"]); // steer echo 用自身 nextLocalSeq，不消费 action.clientId
+  });
+});

@@ -146,6 +146,12 @@ export function applyConnEvent(s: SessionState, event: EventEnvelope, _ts?: numb
               draft: s.draft === "" ? pending.text : s.draft,
               attachments: s.attachments.length === 0 ? pending.images : s.attachments,
               pendingSend: null,
+              // turn-echo：被拒消息的本地 echo 从时间轴移除（气泡收回）——按
+              // pendingSend.clientId 精确定位；旧 action 无 clientId = 无 echo 可移
+              entries:
+                pending.clientId === undefined
+                  ? s.entries
+                  : s.entries.filter((e) => !(e.kind === "message" && e.id === pending.clientId)),
             };
       return { ...restored, sendError: { message, ts: _ts ?? 0 } };
     }

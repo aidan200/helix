@@ -323,3 +323,50 @@ describe("MessageBubble 流式气泡高度单调锁", () => {
     hSpy.mockRestore();
   });
 });
+
+// ── turn-echo 批：发送等待图标（本地 echo 气泡正文尾随，回执对账后消失）──
+
+describe("MessageBubble 发送等待图标（turn-echo）", () => {
+  it("本地 echo（id 前缀 local:，带 clientId）→ 气泡内渲染发送图标；气泡结构/类名与权威条目一致", () => {
+    const { container } = ui(
+      <MessageBubble entry={entry({ id: "local:1", clientId: "local:1", content: "帮我看下这个报错" })} />,
+    );
+    const icon = container.querySelector('[data-testid="sending-icon"]');
+    expect(icon).not.toBeNull();
+    expect(icon!.getAttribute("aria-label")).toBe("发送中");
+    // 图标在气泡内（与正文同行），不另起徽标行
+    expect(icon!.closest(".bubble")).not.toBeNull();
+    expect(container.querySelector(".bubble-badges")).toBeNull();
+    // 气泡本体类名与权威 user 气泡完全一致（形态不变，仅多一个标记）
+    const msg = container.querySelector(".msg")!;
+    expect(msg.className).toBe("msg user");
+    expect(container.querySelector(".bubble")!.textContent).toContain("帮我看下这个报错");
+  });
+
+  it("权威条目（id=e<N>，即使带 clientId）→ 无发送图标（判别用 id 前缀非 clientId 存在性）", () => {
+    const { container } = ui(
+      <MessageBubble entry={entry({ id: "e1", clientId: "local:1", content: "帮我看下这个报错" })} />,
+    );
+    expect(container.querySelector('[data-testid="sending-icon"]')).toBeNull();
+  });
+
+  it("assistant 条目 id 偶然 local: 前缀也不渲染（仅 user 判别）", () => {
+    const { container } = ui(
+      <MessageBubble entry={entry({ id: "local:x", role: "assistant" })} />,
+    );
+    expect(container.querySelector('[data-testid="sending-icon"]')).toBeNull();
+  });
+
+  it("echo→权威同位置换 id：等待图标消失（对账后视觉收口）", () => {
+    const { container, rerender } = ui(
+      <MessageBubble entry={entry({ id: "local:1", clientId: "local:1" })} />,
+    );
+    expect(container.querySelector('[data-testid="sending-icon"]')).not.toBeNull();
+    rerender(
+      <ToastProvider><I18nProvider>
+        <MessageBubble entry={entry({ id: "e1", clientId: "local:1", ts: 1_700_000_000_500 })} />
+      </I18nProvider></ToastProvider>,
+    );
+    expect(container.querySelector('[data-testid="sending-icon"]')).toBeNull();
+  });
+});

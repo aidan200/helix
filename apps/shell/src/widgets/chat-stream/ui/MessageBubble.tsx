@@ -9,14 +9,24 @@
  * 用户 steer 两态。
  */
 import { memo, useLayoutEffect, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Loader2 } from "lucide-react";
 import type { MessageEntryDto, UsageDto } from "@helix/protocol";
 import { useI18n } from "@/shared/i18n";
 import { useToast } from "@/shared/ui/Toast";
 import { formatTs, fmtTokens } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/cn";
+import { LOCAL_PREFIX } from "@/entities/session/model/state";
 import MarkdownMessage from "@/shared/ui/MarkdownMessage";
 import ImageStrip from "@/shared/ui/ImageStrip";
+
+/** 发送等待图标（turn-echo 批）：本地 echo（id 前缀 LOCAL_PREFIX）尚未被 daemon
+ *  受理帧对账——气泡正文尾随 12px 旋转图标，回执到达换权威条目后消失。气泡
+ *  形态/位置/样式与权威条目完全一致，仅多此一个标记（用户裁决 C1）。 */
+function SendingIcon() {
+  const { t } = useI18n();
+  const label = t("chat.msg.sending");
+  return <Loader2 size={12} strokeWidth={1.75} className="send-pending-icon" aria-label={label} role="img" data-testid="sending-icon" />;
+}
 
 /** steer 徽标：queued = violet 脉冲点；drained = success「已注入」（SM-3 两态）。 */
 function SteerBadge({ state }: { state: "queued" | "drained" }) {
@@ -101,6 +111,9 @@ const MessageBubble = memo(function MessageBubble({
 }: MessageBubbleProps) {
   const { t } = useI18n();
   const isUser = entry.role === "user";
+  // turn-echo：本地 echo 未对账 = 发送中（判别用 id 前缀而非 clientId 存在性——
+  // 权威条目也带 clientId 但不是 echo）
+  const isSending = isUser && entry.id.startsWith(LOCAL_PREFIX);
   // F-jitter：流式高度单调锁——流式 markdown 逐 token 流入时语法结构切换
   // （**粗体**/`code`/围栏闭合瞬间字符宽度消失→折行减少）会让渲染高度
   // 非单调回落；贴底逻辑（MessageFlow scrollTop=scrollHeight）把收缩传导
@@ -159,6 +172,8 @@ const MessageBubble = memo(function MessageBubble({
           ) : (
             <MarkdownMessage text={entry.content} />
           )}
+          {/* turn-echo：发送等待图标（本地 echo 未受理）——正文尾随内联，与文字同行 */}
+          {isSending && <SendingIcon />}
           {/* T9 图片附件缩略图（v0.10 MessageEntryDto.images；仅 user 消息携带） */}
           {entry.images && entry.images.length > 0 && <ImageStrip images={entry.images} />}
         </div>

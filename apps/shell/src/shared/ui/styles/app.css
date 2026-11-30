@@ -587,6 +587,9 @@ html.light .bubble code.inline { color: var(--accent); }
 .steer-badge.progress { border-color: rgb(var(--accent-rgb) / 0.4); background: rgb(var(--accent-rgb) / 0.1); color: var(--accent); }
 .steer-badge.steward-src { border-color: rgb(var(--violet-rgb) / 0.45); background: rgb(var(--violet-rgb) / 0.1); color: var(--violet); }
 .steer-badge .q-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor; animation: hud-pulse 2s ease-in-out infinite; }
+/* turn-echo 批：发送等待图标（本地 echo 气泡正文尾随，与文字同行；回执对账后随 LOCAL 前缀消失）。
+   复用全局 @keyframes spin；user 气泡 violet 调性下取 text-faint 灰度低饱和不抢正文 */
+.send-pending-icon { margin-left: 6px; vertical-align: -1px; color: var(--text-faint); animation: spin 1s linear infinite; }
 
 /* ═══ 定向 steer 细条（CL-3，Q-3a 双处同构物种：时间轴主轴 + 抽屉实例 feed；
    violet 2px 左边线 + 目标 chip + 正文，非气泡——P-3 原型 .steer-directed）═══ */
@@ -1205,7 +1208,7 @@ html.light .bubble code.inline { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .hud-dot-pulse, .stream-cursor, .empty-cursor, .empty-await,
   .t-spinner, .conn-spinner, .scanline-overlay, .steer-badge .q-dot, .steer-hint .q-dot,
-  .stats-btn .sb-flash { animation: none !important; }
+  .stats-btn .sb-flash, .send-pending-icon { animation: none !important; }
   .msg, .tool-card, .conn-banner, .toast, .t-body, .sa-card, .stats-pop, .flow-body, .diff-panel { animation: none !important; }
 }
 

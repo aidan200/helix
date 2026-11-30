@@ -174,6 +174,8 @@ export const chat = {
       copyTurn: "复制本回合回复",
       copied: "已复制",
       copyFailed: "复制失败",
+      // turn-echo 批：本地 echo 等待图标无障碍标签（气泡内尾随旋转图标）
+      sending: "发送中",
     },
     tool: {
       running: "执行中",

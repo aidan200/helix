@@ -661,8 +661,11 @@ export interface SessionState {
    * 草稿/附件的依据；chat.message.completed（user）到达 = 已接受，清位。
    * 单值单飞：连续发送后一条覆盖前一条（覆盖窗口内前条失败不恢复文本，
    * 附件恢复面同快照——低概率取舍，宁少恢复不误覆盖新输入）。
+   * clientId（turn-echo 批）：本地 echo 条目 id——拒绝回执时据此从 entries 移除
+   * echo（气泡收回）；对账成功（message.completed/快照）清位。旧 action 不携带
+   * = undefined（无 echo 可移，恢复面不变）。
    */
-  pendingSend: { text: string; images: string[]; ts: number } | null;
+  pendingSend: { text: string; images: string[]; ts: number; clientId?: string } | null;
   /** chat.send 失败交代（零静默丢消息批；connection.error 归因 chat.send 置位；
    * Composer toast 一次性消费——ui/consume-send-error 清位） */
   sendError: { message: string; ts: number } | null;
@@ -759,7 +762,7 @@ export type SessionAction =
   | { type: "ui/set-draft-mode"; mode: string }
   | { type: "ui/set-draft-main-agent"; mainAgent: string }
   /** 发送提交（turn = chat.send / steer = chat.steer；ts 由调用方注入保证重放确定） */
-  | { type: "ui/send"; text: string; mode: "turn" | "steer"; ts: number; images?: readonly string[] }
+  | { type: "ui/send"; text: string; mode: "turn" | "steer"; ts: number; images?: readonly string[]; clientId?: string }
   /** sendError 消费位（Composer toast 弹出后清；一次性语义） */
   | { type: "ui/consume-send-error" }
   /** 抽屉定向 steer 提交（CL-3）：本地 echo 双投影——主轴定向 entry（时间轴

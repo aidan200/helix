@@ -188,6 +188,7 @@ import {
   workspaceOpenCommand,
 } from "@/shared/api/commands";
 import type { SessionAction, TopologyState } from "./model/state";
+import { LOCAL_PREFIX } from "./model/state";
 import { selectCanLoadEarlier } from "./model/topology";
 import type { SubscriptionLedger } from "./model/subscription-ledger";
 import type { CommandSurfaceDeps } from "./command-surface";
@@ -209,7 +210,11 @@ export const COMMAND_SURFACE = {
    *  M9（#2.18，TR-84）：send 返回值必消费——先发出站帧，成功才 dispatch
    *  ui/send（清草稿 / steer echo）；conn=connected 但 socket 断线窗口内
    *  send=false → 草稿原样保留（恢复 = 未清）+ 返回 false（调用侧 err toast
-   *  交代，deleteSession 先例）。 */
+   *  交代，deleteSession 先例）。
+   *  turn-echo 批：turn 模式本地 echo——clientId 在 send **之前**生成（命令与
+   *  echo 同源：chat.send.clientId = echo entry.id = `local:<seq>`），随命令
+   *  上送并随 ui/send 携带；reducer 据此入 entries（发送即显示），daemon
+   *  message.completed(user)/快照按 clientId 回带对账。 */
   submit: (deps) =>
     (raw: string, images?: string[]): boolean => {
       const text = raw.trim();
@@ -217,6 +222,7 @@ export const COMMAND_SURFACE = {
       const mode = deps.isGenerating() ? "steer" : "turn";
       const { sessionId } = deps.getTopology().active;
       let ok: boolean;
+      let clientId: string | undefined;
       if (mode === "steer") {
         // 生成中注入：活跃会话信封（理论上必有会话；防御性缺省 = daemon 当前会话）
         ok = deps.send(chatSteerCommand(text, sessionId ?? undefined));
@@ -229,6 +235,7 @@ export const COMMAND_SURFACE = {
         // 构造器 chatSendDraftCommand 统一裁决
         const active = deps.getTopology().active;
         const draftModel = active.model;
+        clientId = `${LOCAL_PREFIX}${active.nextLocalSeq}`;
         // mainAgent 绑定批：草稿所选主 agent 随首条上送（构造器裁决缺省不带）
         ok = deps.send(
           chatSendDraftCommand(
@@ -237,13 +244,15 @@ export const COMMAND_SURFACE = {
             images,
             active.mode,
             active.mainAgent,
+            clientId,
           ),
         );
       } else {
-        ok = deps.send(chatSendCommand(text, sessionId, images));
+        clientId = `${LOCAL_PREFIX}${deps.getTopology().active.nextLocalSeq}`;
+        ok = deps.send(chatSendCommand(text, sessionId, images, clientId));
       }
       if (!ok) return false; // 未连接：草稿/附件未清，echo 未入坞——零静默丢消息
-      deps.dispatch({ type: "ui/send", text, mode, ts: Date.now(), images });
+      deps.dispatch({ type: "ui/send", text, mode, ts: Date.now(), images, clientId });
       return true;
     },
   /** 图片附件入草稿（T9）：chips 预览数据源；≤4 上限预检在组件侧 */

@@ -28,6 +28,18 @@ import { appendSummary, finalizeSummary } from "../instance-cards";
 import { upsertEntry } from "../entries";
 import { isMainChannel, LOCAL_PREFIX, type ChannelItem, type SessionState } from "../state";
 
+/** turn-echo 对账（turn-echo 批）：权威 user 条目到达（chat.message.completed 实时帧）
+ * 时，按 clientId 找本地 echo 原位换成权威条目（id `local:N` → `e<N>`、ts 对齐落盘
+ * 时刻、等待图标随 LOCAL_PREFIX 消失）。无 echo（他端发送/管家投递/快照后补）
+ * 返回 -1 → 调用方走 upsertEntry 追加（现行行为）。匹配面：kind=message + role=user
+ * + id 前缀 LOCAL + clientId 相等（权威条目也带 clientId 但 id 非 LOCAL，不会自匹配）。 */
+function localEchoIndex(s: SessionState, entry: EntryDto): number {
+  if (entry.kind !== "message" || entry.role !== "user" || entry.clientId === undefined) return -1;
+  return s.entries.findIndex(
+    (e) => e.kind === "message" && e.role === "user" && e.id.startsWith(LOCAL_PREFIX) && e.clientId === entry.clientId,
+  );
+}
+
 /** 本块承接的帧事件 type（dispatcher 注册面）。 */
 export const CHAT_EVENT_TYPES = [
   "chat.stream.delta",
@@ -218,15 +230,30 @@ export function applyChatEvent(s: SessionState, event: EventEnvelope, ts?: numbe
       }
       const cleared =
         entry.kind === "message" && entry.role === "assistant" ? null : s.streaming;
+      // turn-echo 对账：本地 echo 原位换权威条目（id/ts 以 daemon 为准；React key
+      // 变化触发一次静默重挂载——同 commit 同高同位，无视觉跳变）
+      const echoIdx = localEchoIndex(s, entry);
+      const entries =
+        echoIdx === -1
+          ? upsertEntry(s.entries, entry)
+          : s.entries.map((e, i) => (i === echoIdx ? entry : e));
       // 零静默丢消息批：user 气泡权威投影到达 = chat.send 已被 daemon 接受
       //——清在途快照（connection.error 恢复面收口，不再恢复已成功的消息）
       const pendingSend = entry.kind === "message" && entry.role === "user" ? null : s.pendingSend;
-      return { ...s, entries: upsertEntry(s.entries, entry), streaming: cleared, pendingSend };
+      return { ...s, entries, streaming: cleared, pendingSend };
     }
     case "chat.turn.started":
       // 新轮开始：清上一轮的引擎错误卡（瞬态语义，终验热修）+ 网络重试卡（P2 ⑦）
       // currentTurnId 记录：后台未读游标对账锚（demote 时入 background.seen.turnId）
-      return { ...s, engineError: null, engineRetrying: null, currentTurnId: event.payload.turnId };
+      // turn-echo 兜底：turn.started = daemon 已受理本条 chat.send，但旧 daemon 不回带
+      // clientId 时 echo 永不对账——清所有未对账 LOCAL user echo（权威条目已到或将到）
+      return {
+        ...s,
+        engineError: null,
+        engineRetrying: null,
+        currentTurnId: event.payload.turnId,
+        entries: s.entries.filter((e) => !(e.kind === "message" && e.role === "user" && e.id.startsWith(LOCAL_PREFIX))),
+      };
     case "chat.turn.completed":
       return { ...s, streaming: null, engineRetrying: null, currentTurnId: null };
     case "steer.queued": {
@@ -288,15 +315,21 @@ export function applyChatEvent(s: SessionState, event: EventEnvelope, ts?: numbe
       // 出坞，否则残留到下次快照重建。已确认条目不在此清（steer.discarded/
       // 快照重建负责）；steering/running 不清——本端 steer 的确认帧可能在
       // 路上（daemon 先发 steering 后发 steer.queued）。
-      const steerQueue =
-        agentState === "idle" || agentState === "aborting" || agentState === "stopped"
-          ? s.steerQueue.filter((item) => item.confirmed || !item.id.startsWith(LOCAL_PREFIX))
-          : s.steerQueue;
+      // turn-echo 同款兜底：终态时仍未对账的 LOCAL user echo（entry 侧）同清——
+      // 旧 daemon 不回带 clientId / 帧丢失场景防残留。
+      const isIdleish = agentState === "idle" || agentState === "aborting" || agentState === "stopped";
+      const steerQueue = isIdleish
+        ? s.steerQueue.filter((item) => item.confirmed || !item.id.startsWith(LOCAL_PREFIX))
+        : s.steerQueue;
+      const entries = isIdleish
+        ? s.entries.filter((e) => !(e.kind === "message" && e.role === "user" && e.id.startsWith(LOCAL_PREFIX)))
+        : s.entries;
       // idle 收流式态 + 网络重试卡（run 终结——含 abort 打断等待的场景）
       return {
         ...s,
         agentState,
         steerQueue,
+        entries,
         streaming: agentState === "idle" ? null : s.streaming,
         engineRetrying: agentState === "idle" ? null : s.engineRetrying,
       };
