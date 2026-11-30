@@ -59,4 +59,11 @@ export interface MessageEntryDto {
    * ChatService 校验，协议面仅形状）。
    */
   images?: readonly string[];
+  /**
+   * 客户端消息标识（turn-echo 批，additive）：仅用户经 shell 发送的 user 消息
+   * 携带（chat.send.clientId 透传落盘）；快照路与实时帧路同源回带（TR-67
+   * 双路同源）。shell 对账键——按此把本地 echo（id=同值）换成权威条目。
+   * 缺省 = 旧客户端 / 旧 daemon / 非 shell 来源（管家投递、closure 注入）。
+   */
+  clientId?: string;
 }

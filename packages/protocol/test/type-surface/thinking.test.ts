@@ -61,10 +61,11 @@ type _ModelChangedUnchanged = Expect<
 >;
 
 // chat.send 零 thinking 字段负断言（AD-4①：thinking 是会话状态非逐消息参数，
-// 无逐消息入口；mode/mainAgent 例外——会话模式 D4 拍板与 mainAgent 绑定批
-// 同构：随 draft 建会话链透传 = 唯一设置入口，§17.44 微批登记）
+// 无逐消息入口；mode/mainAgent/clientId 例外——会话模式 D4 拍板与 mainAgent 绑定批
+// 同构：随 draft 建会话链透传 = 唯一设置入口，§17.44 微批登记；clientId 为
+// turn-echo 对账键（§17.46，两条发送路径均携带，非会话参数）
 type _ChatSendNoThinking = Expect<
-  Equal<keyof ChatSendPayload, "text" | "draft" | "model" | "images" | "mode" | "mainAgent">
+  Equal<keyof ChatSendPayload, "text" | "draft" | "model" | "images" | "mode" | "mainAgent" | "clientId">
 >;
 
 // 版本位单值（批次集合标记）

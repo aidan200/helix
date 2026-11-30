@@ -35,6 +35,15 @@ export interface ChatSendPayload {
    */
   mainAgent?: string;
   /**
+   * 客户端消息标识（turn-echo 批，additive）：shell 每次发送生成、同一条
+   * 消息内唯一（形态 `local:<序号>`，与前端本地 echo 条目 id 同源）。daemon
+   * 透传落 Entry 并随 chat.message.completed(user)/快照 MessageEntryDto
+   * 回带——shell 据此把「发送即显示」的本地 echo 对账为权威条目（换 id /
+   * 对齐落盘 ts / 撤等待标记）。缺省 = 旧客户端，daemon 不落该字段、回推
+   * 无该键。非 shell 来源（管家投递 / closure 注入）不携带。
+   */
+  clientId?: string;
+  /**
    * 图片附件（v0.10 新增，T9 图片上行）：base64 data URL 数组
    * （`data:image/png;base64,…`，≤4 张、单张解码后 ≤2MB——超限 daemon
    * 回中文错误不落消息）；缺省 = 纯文本发送（additive 纪律）。daemon 解码
