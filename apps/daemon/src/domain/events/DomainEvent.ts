@@ -109,6 +109,10 @@ export interface MessageCompletedPayload {
    *  权威值=持久化条目 turnId——实时帧轮末 token 显示面查表键；user/SubAgent
    *  条目 turnId=null 不携带键）。 */
   readonly turnId?: string;
+  /** 客户端消息标识（turn-echo 批，additive）：仅用户经 shell 发送的 user 条目携带
+   *  （chat.send.clientId 透传落盘后随落盘事件回带——实时帧路 EnvelopeMapper
+   *  透传进 MessageEntryDto，与快照路双路同源）；缺省 = 非 shell 来源。 */
+  readonly clientId?: string;
 }
 
 export interface SteerPayload {

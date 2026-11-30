@@ -40,6 +40,11 @@ export function handleChatSend(ctx: ChatCommandContext): void {
       return ctx.commandError(ctx.type, "workspace.unbound", "请先选择工作空间（workspace.open）后再开始会话");
     }
     const sender = ctx.ws.data.sender;
+    // 客户端消息标识（turn-echo 批，additive）：shell 生成，透传落 Entry 并随
+    // message.completed(user)/快照回带——前端本地 echo 对账键。形状防御：
+    // 非空 string 才透传（空串/缺省 = 旧客户端，不携带）
+    const clientId =
+      typeof ctx.payload.clientId === "string" && ctx.payload.clientId !== "" ? ctx.payload.clientId : undefined;
     // payload.model 可选透传（建会话前用户选定模型；缺省 = 全局默认）
     const draftModel =
       typeof ctx.payload.model === "string" && ctx.payload.model !== "" ? ctx.payload.model : undefined;
@@ -53,7 +58,7 @@ export function handleChatSend(ctx: ChatCommandContext): void {
     const draftMainAgent =
       typeof ctx.payload.mainAgent === "string" && ctx.payload.mainAgent !== "" ? ctx.payload.mainAgent : undefined;
     void ctx.directory
-      .startDraftSession(ctx.payload.text, draftModel, images, draftMode, draftMainAgent)
+      .startDraftSession(ctx.payload.text, draftModel, images, draftMode, draftMainAgent, clientId)
       .then(({ sessionId }) => {
         if (!sender) {
           // F2：防御位（authed 门后 sender 必在，握手鉴权门近乎不可达）——
@@ -91,7 +96,9 @@ export function handleChatSend(ctx: ChatCommandContext): void {
   // 既有会话发送：信封 sessionId 路由（缺省当前会话，v0 兼容）。非草稿链
   // 不消费 payload.mode（协议注释声明——建会话后锁定，无第二条写路径）。
   const sid = typeof ctx.envelope.sessionId === "string" && ctx.envelope.sessionId !== "" ? ctx.envelope.sessionId : undefined;
-  void ctx.chat.sendMessage(ctx.payload.text, sid, images).catch((err) => {
+  const clientId =
+    typeof ctx.payload.clientId === "string" && ctx.payload.clientId !== "" ? ctx.payload.clientId : undefined;
+  void ctx.chat.sendMessage(ctx.payload.text, sid, images, { clientId }).catch((err) => {
     // 图片校验错误 → connection.error 点对点回执（同 steer 目标非运行中先例；
     // 判别改 err.code 码匹配）。图片治理批补 warn（拒绝零线索问题）
     if ((err as { code?: ErrorCode }).code === "command.invalid_payload") {

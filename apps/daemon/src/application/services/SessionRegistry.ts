@@ -295,6 +295,7 @@ export class SessionRegistry implements SessionDirectoryPort {
     images?: readonly string[],
     mode?: string,
     mainAgent?: string,
+    clientId?: string,
   ): Promise<{ sessionId: string }> {
     // 图片附件建会话前同步校验（fire-and-forget sendMessage 前的早期
     // 报错面——超限/坏格式抛 ImageValidationError，零副作用不建会话；WS
@@ -356,7 +357,7 @@ export class SessionRegistry implements SessionDirectoryPort {
     // 首条消息发送（fire-and-forget）：首个里程碑事件（user entry）经投影
     // write-through INSERT session_state——「daemon 收首条消息才落库」。
     // 首个用户条目落聚合时经转正单点恰好一次发布 agent.instantiated。
-    void runtime.chatService.sendMessage(text, images).catch((err) => {
+    void runtime.chatService.sendMessage(text, images, undefined, { clientId }).catch((err) => {
       this.deps.logger?.warn(`草稿会话 ${runtime.sessionId} 首条消息发送失败：${(err as Error).message}`);
     });
     return { sessionId: runtime.sessionId };

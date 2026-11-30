@@ -160,6 +160,9 @@ function messageEntryDto(
   if (entry.turnId !== null) dto.turnId = entry.turnId;
   // 图片下行：user 消息携带图片附件（快照投影重建同源；缺省不携带）
   if (entry.images !== undefined && entry.images.length > 0) dto.images = [...entry.images];
+  // 客户端消息标识下行（turn-echo 批：快照路——与实时帧路 EnvelopeMapper 双路同源，TR-67；
+  // 仅 shell 发送的 user 条目携带，缺省不携带键）
+  if (entry.clientId !== undefined) dto.clientId = entry.clientId;
   return [dto];
 }
 

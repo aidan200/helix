@@ -5,6 +5,7 @@
  * （判新轮次或 steer 注入 → 驱动 AgentEnginePort → 发领域事件）。
  * 本文件只有接口定义（port 铁律 AG-01：零实现）。
  */
+import type { SteerSource } from "../../../domain/agent/SteerQueue";
 
 /** sendMessage 的路由结果：开了新轮次，还是注入进了 steer 队列。 */
 export type SendOutcome =
@@ -19,7 +20,12 @@ export interface ChatPort {
    * ≤2MB，超限抛中文 Error 不落消息）；仅空闲分支消费——生成中携带 images
    * 抛错（steer 不带图，非目标防护）。
    */
-  sendMessage(text: string, images?: readonly string[]): Promise<SendOutcome>;
+  sendMessage(
+    text: string,
+    images?: readonly string[],
+    source?: SteerSource,
+    opts?: { readonly fireAndForget?: boolean; readonly clientId?: string },
+  ): Promise<SendOutcome>;
   /**
    * 显式注入。instanceId 缺省/=main = 主实例（要求正在运行中；空闲时是业务
    * 错误，走 sendMessage）；携带 SubAgent id = 定向 steer（契约 v0.3
@@ -45,7 +51,12 @@ export interface ChatPort {
  * 方法集独立声明，结构兼容性由「少参实现可赋值」保证（与既有惯例同源）。
  */
 export interface SessionChatPort {
-  sendMessage(text: string, sessionId?: string, images?: readonly string[]): Promise<SendOutcome>;
+  sendMessage(
+    text: string,
+    sessionId?: string,
+    images?: readonly string[],
+    opts?: { readonly clientId?: string },
+  ): Promise<SendOutcome>;
   /** sessionId = 会话路由位；instanceId = 定向 steer 目标（v0.3 §3.2，透传位）。 */
   steer(text: string, sessionId?: string, instanceId?: string): Promise<{ entryId: string }>;
   abort(sessionId?: string): void;

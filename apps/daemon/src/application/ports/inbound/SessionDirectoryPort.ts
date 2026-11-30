@@ -69,6 +69,7 @@ export interface SessionDirectoryPort {
     images?: readonly string[],
     mode?: string,
     mainAgent?: string,
+    clientId?: string,
   ): Promise<{ sessionId: string }>;
   /**
    * 握手草稿探测（可选 additive——未实现本面的实现/替身回退现状握手）：

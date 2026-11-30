@@ -291,12 +291,14 @@ export class ChatService implements ChatPort {
    *  B1 管家投递链：source 透传（SteerSource +"steward"——徽标渲染数据源，
    *  idle 落 Entry/message.completed、running 转 steer 均携带）；opts.fireAndForget
    *  = 受理即回（对齐手动 chat.send 的 handler void 模式——idle 分支不 await
-   *  全轮，同步校验/状态拒绝段照常同步抛，引擎轮次照常驱动）。 */
+   *  全轮，同步校验/状态拒绝段照常同步抛，引擎轮次照常驱动）。
+   *  opts.clientId（turn-echo 批）：shell 客户端消息标识透传落 Entry——仅 idle
+   *  分支消费（running 分支转 steer，steer 自有 entryId 对账链不携带）。 */
   async sendMessage(
     text: string,
     images?: readonly string[],
     source?: SteerSource,
-    opts?: { readonly fireAndForget?: boolean },
+    opts?: { readonly fireAndForget?: boolean; readonly clientId?: string },
   ): Promise<SendOutcome> {
     if (text.trim() === "") {
       throw new Error("消息内容不能为空");
@@ -310,9 +312,9 @@ export class ChatService implements ChatPort {
         // ① 消息落聚合：user Entry；零条目会话首个用户条目落聚合后同步
         //    触发转正回调（promoteDraft：instantiated 先于 message.completed 落盘）
         const isFirstEntry = this.session.isEmpty();
-        const entry = this.session.appendUserEntry(text, this.now(), images, source);
+        const entry = this.session.appendUserEntry(text, this.now(), images, source, opts?.clientId);
         if (isFirstEntry) this.deps.onFirstUserEntry?.();
-        this.publishMessageCompleted(entry.toData().id, "user", text, false, images, source);
+        this.publishMessageCompleted(entry.toData().id, "user", text, false, images, source, undefined, undefined, opts?.clientId);
         // ② 开新轮次（Turn=generating）并广播开始
         const turn = this.session.beginTurn(entry.id, this.now());
         this.publish("turn.started", { turnId: turn.id });
@@ -1005,7 +1007,7 @@ export class ChatService implements ChatPort {
   }
 
   private publishMessageCompleted(
-    entryId: string, role: MessageCompletedPayload["role"], text: string, isSteer: boolean, images?: readonly string[], source?: SteerSource, steerState?: "queued" | "drained", turnId?: string,
+    entryId: string, role: MessageCompletedPayload["role"], text: string, isSteer: boolean, images?: readonly string[], source?: SteerSource, steerState?: "queued" | "drained", turnId?: string, clientId?: string,
   ): void {
     this.publish<MessageCompletedPayload>("message.completed", {
       entryId,
@@ -1020,6 +1022,8 @@ export class ChatService implements ChatPort {
       ...(images !== undefined && images.length > 0 ? { images: [...images] } : {}),
       // 条目所属轮次（assistant 发布点单源=持久化条目 turnId；user/SubAgent 不携带键）
       ...(turnId !== undefined ? { turnId } : {}),
+      // 客户端消息标识（turn-echo 批：实时帧路透传进 MessageEntryDto，与快照路双路同源）
+      ...(clientId !== undefined ? { clientId } : {}),
     });
   }
 

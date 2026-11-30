@@ -95,10 +95,15 @@ export function buildCliDriving(deps: CliDrivingDeps): CliDriving {
   const { registry } = deps;
   // ── 会话路由对话入口：CLI / WS 共用——sessionId 缺省 = 当前会话 ──
   const chatRouter: SessionChatPort = {
-    sendMessage: async (text: string, sessionId?: string, images?: readonly string[]): Promise<SendOutcome> => {
+    sendMessage: async (
+      text: string,
+      sessionId?: string,
+      images?: readonly string[],
+      opts?: { readonly clientId?: string },
+    ): Promise<SendOutcome> => {
       const target = sessionId ?? registry.currentSessionId();
       const runtime = registry.peek(target) ?? (await registry.get(target));
-      return runtime.chatService.sendMessage(text, images);
+      return runtime.chatService.sendMessage(text, images, undefined, opts);
     },
     steer: async (text: string, sessionId?: string, instanceId?: string): Promise<{ entryId: string }> => {
       const target = sessionId ?? registry.currentSessionId();

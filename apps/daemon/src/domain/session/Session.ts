@@ -90,13 +90,19 @@ export class Session {
   /** 追加一条用户消息（仅无 open turn 时合法；运行中注入请用 applySteer）。
    * 可选 images（base64 data URL 数组，chat.send.images 校验后透传落盘）。
    * 可选 source（T11a）：idle 时 closure/进展报告注入落的 user 条目携带来源。 */
-  appendUserEntry(text: string, at?: string, images?: readonly string[], source?: SteerSource): Entry {
+  appendUserEntry(
+    text: string,
+    at?: string,
+    images?: readonly string[],
+    source?: SteerSource,
+    clientId?: string,
+  ): Entry {
     if (this.currentTurn !== null) {
       throw new DomainError(
         `会话 ${this.id} 当前轮次 ${this.currentTurn.id} 进行中，新输入必须经 applySteer 注入（或等待轮次结束）`,
       );
     }
-    return this.pushEntry("user", text, null, false, at, undefined, undefined, images, source);
+    return this.pushEntry("user", text, null, false, at, undefined, undefined, images, source, clientId);
   }
 
   /**
@@ -204,6 +210,7 @@ export class Session {
     instanceId?: string,
     images?: readonly string[],
     source?: SteerSource,
+    clientId?: string,
   ): Entry {
     const entry = Entry.create({
       id: reservedId ?? `e${this.nextEntrySeq++}`,
@@ -219,6 +226,8 @@ export class Session {
       ...(images !== undefined && images.length > 0 ? { images: [...images] } : {}),
       // 注入来源（仅注入类 user 条目携带；缺省不携带保持旧形状）
       ...(source !== undefined ? { source } : {}),
+      // 客户端消息标识（仅 shell 发送的 user 条目携带；缺省不携带保持旧形状）
+      ...(clientId !== undefined ? { clientId } : {}),
     });
     this.entries.push(entry);
     return entry;

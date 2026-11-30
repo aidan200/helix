@@ -37,6 +37,12 @@ export interface EntryData {
    * （持久化 JSON 列往返自动携带，v0/v0.1 快照兼容）。
    */
   readonly images?: readonly string[];
+  /**
+   * 客户端消息标识（turn-echo 批）：仅用户经 shell 发送的 user 条目携带
+   * （chat.send.clientId 透传）——前端「发送即显示」本地 echo 对账键。
+   * 持久化 JSON 列往返自动携带（旧快照无字段 → undefined 前向兼容）。
+   */
+  readonly clientId?: string;
 }
 
 export class Entry {
@@ -50,6 +56,7 @@ export class Entry {
     readonly createdAt: string,
     private readonly images?: readonly string[],
     readonly source?: SteerSource,
+    readonly clientId?: string,
   ) {}
 
   static create(data: EntryData): Entry {
@@ -69,6 +76,7 @@ export class Entry {
       data.createdAt,
       data.images,
       data.source,
+      data.clientId,
     );
   }
 
@@ -83,6 +91,7 @@ export class Entry {
       createdAt: this.createdAt,
       ...(this.images !== undefined ? { images: [...this.images] } : {}),
       ...(this.source !== undefined ? { source: this.source } : {}),
+      ...(this.clientId !== undefined ? { clientId: this.clientId } : {}),
     };
   }
 }

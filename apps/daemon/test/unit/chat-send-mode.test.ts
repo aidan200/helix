@@ -67,7 +67,8 @@ describe("P1 T3 ② chat.send draft 链 mode 透传（handler → startDraftSess
     handleChatSend(makeCtx({ draft: true, mode: "weird-mode", model: "test/m" }, {}, rec));
     await flush();
     expect(rec.draftCalls).toHaveLength(1);
-    expect(rec.draftCalls[0]).toEqual(["hi", "test/m", undefined, "weird-mode"]);
+    // turn-echo 批：clientId 为第 6 参（缺省 undefined；透传行为见下方 describe）
+    expect(rec.draftCalls[0]).toEqual(["hi", "test/m", undefined, "weird-mode", undefined, undefined]);
     expect(rec.sends).toEqual([]);
   });
 
@@ -86,7 +87,8 @@ describe("P1 T3 ⑥ 非草稿链 mode 忽略（无第二条写路径）", () => 
     const rec: Recorded = { draftCalls: [], sends: [] };
     handleChatSend(makeCtx({ mode: "whatever" }, { sessionId: "s1" }, rec));
     await flush();
-    expect(rec.sends).toEqual([["hi", "s1", undefined]]);
+    // turn-echo 批：sendMessage 第 4 参 opts 恒传（clientId 缺省 undefined，不携带键）
+    expect(rec.sends).toEqual([["hi", "s1", undefined, { clientId: undefined }]]);
     expect(rec.draftCalls).toEqual([]);
   });
 
@@ -94,7 +96,32 @@ describe("P1 T3 ⑥ 非草稿链 mode 忽略（无第二条写路径）", () => 
     const rec: Recorded = { draftCalls: [], sends: [] };
     handleChatSend(makeCtx({ draft: true, mode: "whatever" }, { sessionId: "s1" }, rec));
     await flush();
-    expect(rec.sends).toEqual([["hi", "s1", undefined]]);
+    expect(rec.sends).toEqual([["hi", "s1", undefined, { clientId: undefined }]]);
     expect(rec.draftCalls).toEqual([]);
+  });
+});
+
+describe("turn-echo 批：chat.send.clientId 透传（handler 两条路径）", () => {
+  test("既有会话 + clientId 非空字符串 → sendMessage opts.clientId 透传", async () => {
+    const rec: Recorded = { draftCalls: [], sends: [] };
+    handleChatSend(makeCtx({ clientId: "local:7" }, { sessionId: "s1" }, rec));
+    await flush();
+    expect(rec.sends).toEqual([["hi", "s1", undefined, { clientId: "local:7" }]]);
+  });
+
+  test("草稿链 + clientId → startDraftSession 第 6 参透传", async () => {
+    const rec: Recorded = { draftCalls: [], sends: [] };
+    handleChatSend(makeCtx({ draft: true, clientId: "local:1" }, {}, rec));
+    await flush();
+    expect(rec.draftCalls[0]![5]).toBe("local:1");
+  });
+
+  test("clientId 空串/非 string/缺省 → undefined（形状防御：旧客户端不携带）", async () => {
+    for (const clientId of [undefined, "", 123, { id: "x" }]) {
+      const rec: Recorded = { draftCalls: [], sends: [] };
+      handleChatSend(makeCtx({ ...(clientId === undefined ? {} : { clientId }) }, { sessionId: "s1" }, rec));
+      await flush();
+      expect(rec.sends[0]![3]).toEqual({ clientId: undefined });
+    }
   });
 });
