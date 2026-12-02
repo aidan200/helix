@@ -16,7 +16,7 @@ import { useI18n } from "@/shared/i18n";
 import { formatDuration, formatTs } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/cn";
 import ThinkingEntryView, { ThinkingLiveView } from "@/shared/ui/ThinkingBlock";
-import ToolCard from "@/shared/ui/ToolCard";
+import ToolCardWithOriginal from "@/entities/session/ToolCardWithOriginal";
 import DirectedSteer from "@/shared/ui/DirectedSteer";
 import type {
   ChannelItem,
@@ -122,7 +122,7 @@ const ChannelTimeline = memo(function ChannelTimeline({
           case "thinking-entry":
             return <ThinkingEntryView key={item.seq} entry={item.entry} />;
           case "tool":
-            return <ToolCard key={item.seq} entry={item.entry} />;
+            return <ToolCardWithOriginal key={item.seq} entry={item.entry} />;
           case "closure":
             return <ClosureCard key={item.seq} closure={item.closure} />;
           default: {

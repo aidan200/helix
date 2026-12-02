@@ -17,7 +17,11 @@
  *   双击大图不产生原生文本选择的蓝色覆盖层，不影响观察。
  * - user 气泡（MessageEntryDto.images）与工具卡（ToolCallEntryDto.images）
  *   复用同一组件。
- * 纯展示纪律：数据只来自 props（data URL 数组），零 entities/session 依赖。
+ * - 原图按需（图片下行三级管线批）：images 恒为缩略副本（wire 常驻）；点开放大
+ *   时若有 loadOriginal 则拉原图——拉到前先显缩略图（立即可见）、拉到后换 src；
+ *   返回 null（库中无原图）维持缩略图。关闭时 onClose 通知调用方释放原图
+ *   （原图生命周期 = 放大查看期，不常驻 store）。无 loadOriginal = 旧行为。
+ * 纯展示纪律：数据只来自 props（data URL 数组 + 回调），零 entities/session 依赖。
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -26,6 +30,11 @@ import { useI18n } from "@/shared/i18n";
 interface ImageStripProps {
   /** base64 data URL 数组（协议 v0.10 images；空数组不渲染）；非 data:image 项按省略注记降级渲染 */
   images: readonly string[];
+  /** 按需拉原图（可选）：返回 dataURL；null = 库中无原图（维持缩略图）。
+   *  缺省 = images 项即原图（旧行为）。 */
+  loadOriginal?: (index: number) => Promise<string | null>;
+  /** lightbox 关闭回调（可选）：调用方在此释放原图槽。 */
+  onClose?: () => void;
 }
 
 /** 图片项合法源判据（协议 v0.10 images 契约 = dataURL）。 */
@@ -42,9 +51,12 @@ function nextZoom(z: ZoomLevel): ZoomLevel {
   return idx < 0 ? "fit" : order[(idx + 1) % order.length]!;
 }
 
-const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
+const ImageStrip = function ImageStrip({ images, loadOriginal, onClose }: ImageStripProps) {
   const { t } = useI18n();
   const [enlarged, setEnlarged] = useState<number | null>(null);
+  /** 放大中的原图（按需拉取态）：undefined = 拉取中/无原图（显缩略图）。 */
+  const [original, setOriginal] = useState<string | null | undefined>(undefined);
+  const enlargedRef = useRef<number | null>(null);
   /** 缩放查看态：档位循环（见 ZOOM_LEVELS）；开层复位 fit。 */
   const [zoom, setZoom] = useState<ZoomLevel>("fit");
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -69,8 +81,42 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
     };
   }, [enlarged]);
 
+  // 原图按需（图片下行三级管线批）：开层拉原图——期间 original=undefined 显
+  // 缩略图（立即可见）；拉到换 src；null 维持缩略图（库中无原图）。关层清态 +
+  // onClose 通知调用方释放原图槽（原图生命周期 = 放大查看期）。enlarged 切换
+  // 时作废过期结果（快速连点不同图）；无 loadOriginal = images 即原图（旧行为）。
+  useEffect(() => {
+    if (enlarged === null) {
+      if (enlargedRef.current !== null) {
+        enlargedRef.current = null;
+        setOriginal(undefined);
+        onClose?.();
+      }
+      return;
+    }
+    enlargedRef.current = enlarged;
+    if (loadOriginal === undefined) return;
+    const idx = enlarged;
+    setOriginal(undefined);
+    let cancelled = false;
+    void loadOriginal(idx).then(
+      (url) => {
+        if (!cancelled) setOriginal(url);
+      },
+      () => {
+        if (!cancelled) setOriginal(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [enlarged, loadOriginal]);
+
   if (images.length === 0) return null;
-  const current = enlarged !== null ? images[enlarged] : undefined;
+  const thumb = enlarged !== null ? images[enlarged] : undefined;
+  const current = original !== undefined && original !== null ? original : thumb;
+  /** 放大层是否仍是缩略图（按需拉原图中 / 库中无原图）——title 提示区分。 */
+  const showingThumb = enlarged !== null && (original === undefined || original === null);
 
   /** 点大图本体：档位循环前进一步（fit→1×→2×→4×→fit）。 */
   const stepZoom = () => setZoom(nextZoom);
@@ -119,7 +165,10 @@ const ImageStrip = function ImageStrip({ images }: ImageStripProps) {
               <img
                 src={current}
                 alt={t("chat.attach.imageAlt", { n: (enlarged ?? 0) + 1 })}
-                title={t("chat.attach.zoomHint", { level: zoom === "fit" ? "fit" : `${zoom}×` })}
+                title={
+                  t("chat.attach.zoomHint", { level: zoom === "fit" ? "fit" : `${zoom}×` }) +
+                  (showingThumb && loadOriginal !== undefined ? ` · ${t("chat.attach.thumbnailOnly")}` : "")
+                }
                 draggable={false}
                 onClick={stepZoom}
               />

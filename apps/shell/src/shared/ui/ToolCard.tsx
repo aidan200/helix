@@ -11,7 +11,15 @@ import { extractExitCode, formatDuration, prettyJsonArgs } from "@/shared/lib/fo
 import { cn } from "@/shared/lib/cn";
 import ImageStrip from "./ImageStrip";
 
-const ToolCard = memo(function ToolCard({ entry }: { entry: ToolCallEntryDto }) {
+/** ToolCard props：entry + 可选原图按需面（图片下行三级管线批——透传给 ImageStrip；
+ *  shared 层零 entities 依赖，接线由 widgets 层调用方注入）。 */
+export interface ToolCardProps {
+  entry: ToolCallEntryDto;
+  loadOriginal?: (index: number) => Promise<string | null>;
+  onImageClose?: () => void;
+}
+
+const ToolCard = memo(function ToolCard({ entry, loadOriginal, onImageClose }: ToolCardProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const isRunning = entry.state === "running";
@@ -67,7 +75,7 @@ const ToolCard = memo(function ToolCard({ entry }: { entry: ToolCallEntryDto }) 
       {/* 图片双面分离批：工具结果附图默认显示（不随折叠——display_image 展示
           通道原图 / generate_image 原图预览；用户第一眼即见） */}
       {expandable && entry.images && entry.images.length > 0 && (
-        <ImageStrip images={entry.images} />
+        <ImageStrip images={entry.images} loadOriginal={loadOriginal} onClose={onImageClose} />
       )}
       {expandable && (
         <div className="t-body">

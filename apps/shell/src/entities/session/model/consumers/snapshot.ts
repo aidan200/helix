@@ -381,6 +381,9 @@ export function applySnapshotEvent(s: SessionState, event: EventEnvelope, _ts?: 
         // 归因 chat.send，无 pendingSend 则不误恢复草稿/不误移权威条目——此前
         // pendingSend 跨快照残留是现行隐患，本批顺手收口）
         pendingSend: null,
+        // 图片下行三级管线批：原图槽随快照清（跨会话 entryId#index 撞号防御；
+        // 重连后 lightbox 已随流作废，原图不需保留）
+        originalImages: {},
         // steer 队列坞重建（drain 落盘语义）：快照 pendingSteer 为权威（additive——
         // 新 daemon 携带）；缺省回退 entries 抽取的 queued 条目（旧 daemon/旧数据兼容）
         steerQueue: steerQueueFromSnapshot(snap, queuedSteerEntries),

@@ -128,6 +128,7 @@ export const chat = {
       button: "添加图片",
       remove: "移除图片",
       enlarge: "放大图片",
+      thumbnailOnly: "缩略图 · 原图不可用",
       zoomHint: "点击缩放（当前：{level}；档位 fit → 1× → 2× → 4× 循环）",
       close: "关闭",
       limit: "最多 4 张图片",
@@ -300,6 +301,10 @@ export const chat = {
       placeholder: "会话恢复中…",
       loadEarlier: "加载更早的消息",
       loadedCount: "已载 {n} / {m}",
+    },
+    fold: {
+      collapsedTurn: "已折叠的一轮 · {n} 条（滚动或点击展开）",
+      expandTurn: "展开这一轮（{n} 条）",
     },
     draftEmpty: {
       hint: "草稿会话 · 发送第一条消息后将创建会话",

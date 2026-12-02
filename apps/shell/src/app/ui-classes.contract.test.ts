@@ -181,6 +181,7 @@ const DYNAMIC_PREFIXES = new Set(["st", "stv-phase", "sev", "kind"]);
 const SEMANTIC_ANCHORS = new Map<string, string>([
   ["live", "ChannelTimeline 直播态语义（样式走 .live 父选择器——见定义面）"],
   ["tl-note", "ThinkingField ag-note 语义修饰位（ag-note 主类带全部样式）"],
+  ["turn-fold", "TurnFold 轮次容器（纯结构 + 测试查询锚 data-turn-key；占位样式走 .turn-fold-placeholder）"],
 ]);
 
 const allowed = (t: string): boolean =>

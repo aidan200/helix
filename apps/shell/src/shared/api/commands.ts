@@ -21,7 +21,7 @@ export { agentKillCommand, agentSubscribeCommand,
   agentStewardProfileGetCommand } from "./commands/agent";
 export { sessionSubscribeCommand, sessionUnsubscribeCommand,
   sessionListCommand, sessionDeleteCommand, sessionLoadHistoryCommand,
-  sessionInstanceChannelsCommand } from "./commands/session";
+  sessionInstanceChannelsCommand, sessionEntryImageCommand } from "./commands/session";
 export { workspaceGetCommand, workspaceOpenCommand } from "./commands/workspace";
 export { modelSetCommand, thinkingSetCommand, modelCatalogCommand,
   modelCatalogRefreshCommand, modelGetDefaultCommand,

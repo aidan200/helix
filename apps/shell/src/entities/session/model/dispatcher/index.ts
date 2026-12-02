@@ -26,6 +26,7 @@ import {
 import { applySnapshotEvent, SNAPSHOT_EVENT_TYPES } from "../consumers/snapshot";
 import { applyHistoryEvent, HISTORY_EVENT_TYPES } from "../consumers/history";
 import { applyInstanceHistoryEvent, INSTANCE_HISTORY_EVENT_TYPES } from "../consumers/instance-history";
+import { applyEntryImageEvent, ENTRY_IMAGE_EVENT_TYPES } from "../consumers/entry-image";
 import { applyModelChangedEvent, MODEL_EVENT_TYPES } from "../consumers/model";
 import {
   applyThinkingLevelEvent,
@@ -96,6 +97,8 @@ register({ types: DIFF_EVENT_TYPES, apply: applyDiffEvent });
 register({ types: HISTORY_EVENT_TYPES, apply: applyHistoryEvent });
 // session.instanceChannels.result：实例通道全量回填（channels 惰性化批）
 register({ types: INSTANCE_HISTORY_EVENT_TYPES, apply: applyInstanceHistoryEvent });
+// session.entryImage.result：原图按需槽（图片下行三级管线批——lightbox 放大期临时态，关闭即 release）
+register({ types: ENTRY_IMAGE_EVENT_TYPES, apply: applyEntryImageEvent });
 // session.list.result / session.list_changed：拓扑级清单消费者
 // （consumers/directory.ts，操作 TopologyState——经 dispatcher/frame.ts
 // 的 isDirectoryEventType 前置路由，不入本注册表；「EVENT_TYPES 全类型

@@ -546,3 +546,53 @@ describe("COMMAND_SURFACE 网络代理面（config.proxy 族）", () => {
     expect(topoGood().modelConfig.proxyInflight).toBe(true);
   });
 });
+
+// ── 图片下行三级管线批：原图按需命令面 ──────────────────────────────────
+describe("COMMAND_SURFACE 原图按需面（session.entryImage + release）", () => {
+  function depsWithSession(sessionId: string | null) {
+    const sent: unknown[] = [];
+    const actions: SessionAction[] = [];
+    let topo = createInitialTopologyState();
+    topo = { ...topo, active: { ...topo.active, sessionId } };
+    const deps: CommandSurfaceDeps = {
+      send: (cmd) => {
+        sent.push(cmd);
+        return true;
+      },
+      dispatch: (a: SessionAction) => {
+        actions.push(a);
+      },
+      getTopology: () => topo,
+      getLedger: () => {
+        throw new Error("不触订阅簿记");
+      },
+      isGenerating: () => false,
+      retryConnection: () => {},
+    };
+    return { deps, sent, actions };
+  }
+
+  it("requestOriginalImage：信封 sessionId = 活跃会话，payload { entryId, index }；缺省 index 0", () => {
+    const { deps, sent } = depsWithSession("s-9");
+    COMMAND_SURFACE.requestOriginalImage(deps)("e42", 2);
+    COMMAND_SURFACE.requestOriginalImage(deps)("e43", 0);
+    expect(sent).toHaveLength(2);
+    const c = sent[0] as { type: string; sessionId: string; payload: { entryId: string; index: number } };
+    expect(c.type).toBe("session.entryImage");
+    expect(c.sessionId).toBe("s-9");
+    expect(c.payload).toEqual({ entryId: "e42", index: 2 });
+    expect((sent[1] as { payload: { index: number } }).payload.index).toBe(0);
+  });
+
+  it("无活跃会话（草稿态）→ 不发命令", () => {
+    const { deps, sent } = depsWithSession(null);
+    COMMAND_SURFACE.requestOriginalImage(deps)("e1", 0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("releaseOriginalImage → dispatch ui/release-original-image（entryId + index）", () => {
+    const { deps, actions } = depsWithSession("s-9");
+    COMMAND_SURFACE.releaseOriginalImage(deps)("e42", 2);
+    expect(actions).toEqual([{ type: "ui/release-original-image", entryId: "e42", index: 2 }]);
+  });
+});

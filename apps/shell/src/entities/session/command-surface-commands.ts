@@ -164,6 +164,7 @@ import {
   sessionListCommand,
   sessionLoadHistoryCommand,
   sessionInstanceChannelsCommand,
+  sessionEntryImageCommand,
   taskArtifactsCommand,
   taskCancelCommand,
   taskDeleteCommand,
@@ -550,6 +551,20 @@ export const COMMAND_SURFACE = {
   requestSessionList: (deps) =>
     () => {
       deps.send(sessionListCommand());
+    },
+
+  /** 按需拉原图（图片下行三级管线批）：lightbox 打开时发 session.entryImage，回执
+   *  经 entry-image 消费者落 originalImages 槽；sessionId = 当前活跃会话。 */
+  requestOriginalImage: (deps) =>
+    (entryId: string, index: number) => {
+      const sessionId = deps.getTopology().active.sessionId;
+      if (sessionId === null) return;
+      deps.send(sessionEntryImageCommand(sessionId, entryId, index));
+    },
+  /** 原图槽释放（lightbox 关闭）：原图生命周期 = 放大查看期。 */
+  releaseOriginalImage: (deps) =>
+    (entryId: string, index: number) => {
+      deps.dispatch({ type: "ui/release-original-image", entryId, index });
     },
 
   // ── toast 消费面 ─────────────────────────────────────────

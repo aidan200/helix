@@ -37,7 +37,7 @@ import { selectIsEmpty, useSession } from "@/entities/session/SessionContext";
 import type { InstanceCardState } from "@/entities/session/model/session-reducer";
 import MessageBubble from "./MessageBubble";
 import SubAgentCard from "./SubAgentCard";
-import ToolCard from "@/shared/ui/ToolCard";
+import ToolCardWithOriginal from "@/entities/session/ToolCardWithOriginal";
 import DirectedSteer from "@/shared/ui/DirectedSteer";
 import SystemInjectBar from "@/shared/ui/SystemInjectBar";
 import SessionEmpty from "./SessionEmpty";
@@ -47,6 +47,33 @@ import EngineErrorCard, { TurnErrorGroup } from "./EngineErrorCard";
 import AskCard from "./AskCard";
 import NetworkRetryCard from "./NetworkRetryCard";
 import { ThinkingEntryView, ThinkingLiveView } from "@/shared/ui/ThinkingBlock";
+import TurnFold from "./TurnFold";
+
+/**
+ * 按轮分组（图片下行三级管线批·折叠卸载面）：user 消息（人说的——非注入
+ * 细条/定向 steer）开启新轮；其余条目归当前轮。无 turnId 的旧条目/SubAgent
+ * 条目按位置归组，不依赖 turnId 字段（缺省兼容）。返回 [turnKey, entries[]]
+ * 序列——turnKey 取组首条 id（稳定、会话内唯一、分页前插不变）。
+ */
+function groupByTurns(entries: readonly EntryDto[]): Array<{ key: string; items: EntryDto[] }> {
+  const groups: Array<{ key: string; items: EntryDto[] }> = [];
+  for (const e of entries) {
+    const startsTurn =
+      e.kind === "message" &&
+      e.role === "user" &&
+      e.source !== "closure" &&
+      e.source !== "progress" &&
+      !(e.steerState !== undefined && e.instanceId !== undefined);
+    if (startsTurn || groups.length === 0) groups.push({ key: e.id, items: [] });
+    groups[groups.length - 1]!.items.push(e);
+  }
+  return groups;
+}
+
+/** 条目数达此值才启用折叠卸载（小会话零开销、零观察器）。 */
+const FOLD_THRESHOLD = 120;
+/** 恒展开的最近轮数（底部不能是一片占位条）。 */
+const PIN_RECENT_TURNS = 3;
 
 function EntryView({
   entry,
@@ -61,7 +88,7 @@ function EntryView({
   // 正向穷尽分发（EntryDto 四成员；新增 kind 时 default 分支编译报错）
   switch (entry.kind) {
     case "tool-call":
-      return <ToolCard entry={entry} />;
+      return <ToolCardWithOriginal entry={entry} />;
     case "message":
       // 时间轴语义分层：气泡 = 人说的话，细条 = 系统的注入。source=closure/
       // progress 条目（SubAgent 收口/进展报告注入）渲染系统注入细条——判别
@@ -313,6 +340,22 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
     <SubAgentCard key={card.instanceId} card={card} onOpenDrawer={onOpenInstance} />
   );
 
+  // ── 折叠卸载（图片下行三级管线批）：条目达阈值时按轮包 TurnFold，远离视口
+  // 的旧轮卸载为占位条（DOM/子组件状态释放）；entries 数据零改动。最近 N 轮
+  // + 流式中的尾轮恒展开。byAnchor 卡片随锚 entry 同组挂载（卡在轮内原位）。
+  const foldEnabled = state.entries.length >= FOLD_THRESHOLD;
+  const turnGroups = useMemo(() => (foldEnabled ? groupByTurns(state.entries) : null), [foldEnabled, state.entries]);
+  const renderEntry = (entry: EntryDto) => (
+    <Fragment key={entry.id}>
+      {entry.kind === "error" ? (
+        renderErrorGroup(entry)
+      ) : (
+        <EntryView entry={entry} mainInstanceId={state.mainInstanceId} turnUsage={state.turnUsage} />
+      )}
+      {byAnchor.get(entry.id)?.map(renderCard)}
+    </Fragment>
+  );
+
   return (
     <div className="msg-flow-wrap">
       <main className="msg-flow" ref={flowRef} onScroll={onFlowScroll}>
@@ -327,16 +370,19 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
             onLoad={loadEarlierHistory}
           />
           {headCards.map(renderCard)}
-          {state.entries.map((entry) => (
-            <Fragment key={entry.id}>
-              {entry.kind === "error" ? (
-                renderErrorGroup(entry)
-              ) : (
-                <EntryView entry={entry} mainInstanceId={state.mainInstanceId} turnUsage={state.turnUsage} />
-              )}
-              {byAnchor.get(entry.id)?.map(renderCard)}
-            </Fragment>
-          ))}
+          {turnGroups === null
+            ? state.entries.map(renderEntry)
+            : turnGroups.map((g, gi) => (
+                <TurnFold
+                  key={g.key}
+                  turnKey={g.key}
+                  count={g.items.length}
+                  pinned={gi >= turnGroups.length - PIN_RECENT_TURNS || state.streaming !== null && gi === turnGroups.length - 1}
+                  sessionId={state.sessionId}
+                >
+                  {g.items.map(renderEntry)}
+                </TurnFold>
+              ))}
           {mainThinkingStream !== undefined && (
             <ThinkingLiveView text={mainThinkingStream} />
           )}

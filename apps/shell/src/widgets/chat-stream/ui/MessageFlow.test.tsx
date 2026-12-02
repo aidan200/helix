@@ -27,6 +27,7 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
 });
 
 import MessageFlow, { type MessageFlowHandle } from "./MessageFlow";
+import { __resetTurnFoldMemory } from "./TurnFold";
 
 function ui(node: React.ReactElement) {
   return render(<I18nProvider>{node}</I18nProvider>);
@@ -934,5 +935,163 @@ describe("MessageFlowHandle.scrollToLastCompaction（F5 批 #7 / TR-85）", () =
     ui(<MessageFlow ref={ref} />);
     act(() => ref.current!.scrollToLastCompaction());
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+// ── 轮次折叠卸载（图片下行三级管线批·时间轴常驻内存面）────────────────
+// MessageFlow 条目达阈值后按轮包 TurnFold：远离视口的旧轮卸载为占位条，最近 N
+// 轮恒展开；entries 数据零改动（纯渲染层——LLM 上下文归 daemon 面，与 DOM 存废
+// 无关）。jsdom 无 IntersectionObserver → 用可控 mock 注入观察结果。
+
+describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
+  const welcome: EventEnvelope = {
+    v: 0,
+    type: "connection.welcome",
+    payload: { sessionId: "s1", model: "m", agentState: "idle" },
+  };
+  const user = (id: string): EntryDto => ({ kind: "message", id, role: "user", content: `问 ${id}`, ts: 1 }) as EntryDto;
+  const assistant = (id: string): EntryDto => ({ kind: "message", id, role: "assistant", content: `答 ${id}`, ts: 2 }) as EntryDto;
+  const snapshotWith = (entries: EntryDto[]): EventEnvelope => ({
+    v: 0,
+    type: "session.snapshot",
+    payload: { snapshot: { sessionId: "s1", model: "m", agentState: "idle", revision: 1, entries } },
+  });
+  const play = (events: EventEnvelope[]): SessionState =>
+    events.reduce((s, e) => sessionReducer(s, { type: "event", event: e }), createInitialSessionState());
+  /** 60 轮 × 2 条 = 120 条（达 FOLD_THRESHOLD）。 */
+  const manyTurns = (): EntryDto[] => {
+    const out: EntryDto[] = [];
+    for (let i = 0; i < 60; i++) out.push(user(`u${i}`), assistant(`a${i}`));
+    return out;
+  };
+
+  /** 可控 IntersectionObserver mock：observe 登记元素，flush 按谓词决定相交。 */
+  type Pred = (el: Element) => boolean;
+  /** 每个观察器实例独立登记（disconnect 只清自己的——与真语义一致）。 */
+  let instances: Array<{ cb: IntersectionObserverCallback; els: Set<Element> }>;
+  let pred: Pred;
+  const installIO = (p: Pred) => {
+    instances = [];
+    pred = p;
+    class MockIO {
+      cb: IntersectionObserverCallback;
+      els = new Set<Element>();
+      constructor(cb: IntersectionObserverCallback) {
+        this.cb = cb;
+        MockIO.all.push(this);
+      }
+      static all: MockIO[] = [];
+      observe(el: Element) {
+        this.els.add(el);
+      }
+      unobserve(el: Element) {
+        this.els.delete(el);
+      }
+      disconnect() {
+        this.els.clear();
+      }
+      takeRecords() {
+        return [];
+      }
+    }
+    (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = MockIO;
+  };
+  const flush = () => {
+    act(() => {
+      for (const io of (globalThis as unknown as { IntersectionObserver: { all: Array<{ cb: IntersectionObserverCallback; els: Set<Element> }> } }).IntersectionObserver.all) {
+        if (io.els.size === 0) continue;
+        const entries = [...io.els].map((el) => ({ target: el, isIntersecting: pred(el) })) as IntersectionObserverEntry[];
+        io.cb(entries, {} as IntersectionObserver);
+      }
+    });
+  };
+
+  beforeEach(() => {
+    __resetTurnFoldMemory();
+  });
+  afterEach(() => {
+    delete (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  it("阈值以下：不包 TurnFold，条目直渲染（小会话零观察器开销）", () => {
+    stateRef.current = play([welcome, snapshotWith([user("u0"), assistant("a0"), user("u1"), assistant("a1")])]);
+    ui(<MessageFlow />);
+    expect(document.querySelectorAll(".turn-fold, .turn-fold-placeholder").length).toBe(0);
+    expect(screen.getByText("问 u0")).toBeTruthy();
+  });
+
+  it("达阈值：按轮分组——每轮一个容器，user 消息开新轮、assistant 归当前轮", () => {
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    const folds = document.querySelectorAll("[data-turn-key]");
+    expect(folds.length).toBe(60);
+    // 首轮（u0）容器含 u0 与 a0 两条
+    const first = document.querySelector('[data-turn-key="u0"]')!;
+    expect(first.textContent).toContain("问 u0");
+    expect(first.textContent).toContain("答 a0");
+    expect(first.textContent).not.toContain("问 u1");
+  });
+
+  it("无 IntersectionObserver（jsdom 缺省）：全部恒展开——所有条目在 DOM", () => {
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    expect(document.querySelectorAll(".turn-fold").length).toBe(60);
+    expect(document.querySelectorAll(".turn-fold-placeholder").length).toBe(0);
+    expect(screen.getByText("问 u0")).toBeTruthy();
+    expect(screen.getByText("答 a59")).toBeTruthy();
+  });
+
+  it("有观察器：最近 3 轮 pinned 恒展开；旧轮首帧折叠为占位条（无记忆高度→不在 DOM）", () => {
+    installIO(() => true);
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    // 首帧：最近 3 轮展开（容器 .turn-fold），其余 57 轮占位
+    const bodies = document.querySelectorAll(".turn-fold");
+    const placeholders = document.querySelectorAll(".turn-fold-placeholder");
+    expect(bodies.length).toBe(3);
+    expect(placeholders.length).toBe(57);
+    // 旧轮内容确实不在 DOM（卸载语义，非 display:none）
+    expect(screen.queryByText("问 u0")).toBeNull();
+    expect(screen.queryByText("答 a56")).toBeNull();
+    // 最近 3 轮内容在
+    expect(screen.getByText("问 u59")).toBeTruthy();
+    // 占位条文案含条目数
+    const p0 = document.querySelector('[data-turn-key="u0"].turn-fold-placeholder')!;
+    expect(p0.textContent).toContain("2");
+  });
+
+  it("观察回调：占位条进入视口 → 重挂载该轮内容；离开 → 折叠回占位", () => {
+    // 判据：data-turn-key="u5" 视为相交，其余不相交
+    installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    expect(screen.queryByText("问 u5")).toBeNull();
+    flush();
+    expect(screen.getByText("问 u5")).toBeTruthy();
+    expect(document.querySelector('[data-turn-key="u5"].turn-fold')).toBeTruthy();
+    // 改判据：u5 离开 → 折叠
+    pred = () => false;
+    flush();
+    expect(screen.queryByText("问 u5")).toBeNull();
+    expect(document.querySelector('[data-turn-key="u5"].turn-fold-placeholder')).toBeTruthy();
+  });
+
+  it("点击占位条：该轮展开（用户主动展开语义）", () => {
+    installIO(() => false);
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    const p = document.querySelector('[data-turn-key="u2"].turn-fold-placeholder') as HTMLButtonElement;
+    fireEvent.click(p);
+    expect(screen.getByText("问 u2")).toBeTruthy();
+  });
+
+  it("entries 数据零改动：折叠前后 state.entries 长度与首尾 id 不变（纯渲染层）", () => {
+    installIO(() => false);
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    const before = stateRef.current.entries.map((e) => e.id);
+    ui(<MessageFlow />);
+    flush();
+    expect(stateRef.current.entries.map((e) => e.id)).toEqual(before);
+    expect(stateRef.current.entries.length).toBe(120);
   });
 });

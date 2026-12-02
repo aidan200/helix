@@ -19,6 +19,7 @@
  */
 import type { EventEnvelope, MessageEntryDto } from "@helix/protocol";
 import { applyConnAction, isConnAction } from "./consumers/conn";
+import { originalImageKey } from "./consumers/entry-image";
 import { channelOf } from "./channel";
 import { route } from "./dispatcher";
 import { LOCAL_PREFIX, type SessionAction, type SessionState, type SteerQueueDockItem } from "./state";
@@ -259,6 +260,13 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
       return { ...state, spawnToast: null };
     case "ui/consume-kill-toast":
       return { ...state, killToast: null };
+    case "ui/release-original-image": {
+      const key = originalImageKey(action.entryId, action.index);
+      if (!(key in state.originalImages)) return state;
+      const next = { ...state.originalImages };
+      delete next[key];
+      return { ...state, originalImages: next };
+    }
     default:
       return state;
   }

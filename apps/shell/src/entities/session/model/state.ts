@@ -679,6 +679,10 @@ export interface SessionState {
   instances: InstanceCardState[];
   /** per-instance channel 单一时间线（P-2 抽屉消费；五物种；T4.3） */
   instanceChannels: Record<string, ChannelItem[]>;
+  /** 原图按需槽（图片下行三级管线批）：entryId#index → 原图 dataURL（null = 库中
+   *  无原图的回执哨兵——等待者立即 resolve null）。只在 lightbox 放大期有值（关闭
+   *  即 release）；时间轴 entries 的 images 恒为缩略副本。 */
+  originalImages: Record<string, string | null>;
   /** channel 流式消息中间态（实例 assistant delta 镜像；完成即清） */
   channelStreams: Record<string, ChannelStream>;
   /** channel 条目序号（单调递增；重放确定性） */
@@ -774,6 +778,9 @@ export type SessionAction =
   | { type: "ui/consume-spawn-toast" }
   /** kill toast 消费（ChatPage 渲染后置空；T4.3） */
   | { type: "ui/consume-kill-toast" }
+  /** 原图槽释放（图片下行三级管线批）：lightbox 关闭即清——原图生命周期 =
+   *  放大查看期，不常驻 store。 */
+  | { type: "ui/release-original-image"; entryId: string; index: number }
   // ── v0.2 store 拓扑 action（T3.1；由 topologyReducer 承接）──
   /** 切换会话开始（provider 已发 unsubscribe 旧 + subscribe 新；旧活跃转轻量、
    *  目标尾窗重建 loading——P-1s 两阶段） */
@@ -862,6 +869,7 @@ export function createInitialSessionState(): SessionState {
     steerQueue: [],
     instances: [],
     instanceChannels: {},
+    originalImages: {},
     channelStreams: {},
     nextChannelSeq: 1,
     thinkingStreams: {},

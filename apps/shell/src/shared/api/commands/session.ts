@@ -13,6 +13,7 @@ import type {
   SessionListCommand,
   SessionLoadHistoryCommand,
   SessionInstanceChannelsCommand,
+  SessionEntryImageCommand,
   SessionSubscribeCommand,
   SessionUnsubscribeCommand,
 } from "@helix/protocol";
@@ -76,5 +77,19 @@ export function sessionInstanceChannelsCommand(
     type: "session.instanceChannels",
     sessionId,
     payload: beforeEntryId === undefined ? { instanceId } : { instanceId, beforeEntryId },
+  };
+}
+
+/**
+ * session.entryImage：按需拉取某条目的原图（图片下行三级管线批）。wire 常驻
+ * 的 images 一律是缩略副本；用户点开放大时经本命令点对点拉原图 dataURL，
+ * 关闭即释放——原图永不常驻前端状态。index 缺省 = 0。
+ */
+export function sessionEntryImageCommand(sessionId: string, entryId: string, index = 0): SessionEntryImageCommand {
+  return {
+    v: PROTOCOL_VERSION,
+    type: "session.entryImage",
+    sessionId,
+    payload: { entryId, index },
   };
 }

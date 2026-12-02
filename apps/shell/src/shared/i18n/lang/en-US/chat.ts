@@ -121,6 +121,7 @@ export const chat = {
       button: "Attach images",
       remove: "Remove image",
       enlarge: "Enlarge image",
+      thumbnailOnly: "thumbnail · original unavailable",
       zoomHint: "Click to zoom (current: {level}; levels fit → 1× → 2× → 4×)",
       close: "Close",
       limit: "Up to 4 images",
@@ -293,6 +294,10 @@ export const chat = {
       placeholder: "Restoring session…",
       loadEarlier: "Load earlier messages",
       loadedCount: "{n} / {m} loaded",
+    },
+    fold: {
+      collapsedTurn: "Collapsed turn · {n} entries (scroll or click to expand)",
+      expandTurn: "Expand this turn ({n} entries)",
     },
     draftEmpty: {
       hint: "Draft session · a session is created on first message",
