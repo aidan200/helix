@@ -30,7 +30,7 @@
  * jsdom 无 IntersectionObserver：降级恒展开（测试环境不折叠；折叠行为测试
  * 注入 mock observer）。
  */
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/shared/i18n";
 
 interface TurnFoldProps {
@@ -76,6 +76,23 @@ export function __resetTurnFoldMemory(): void {
   heightMemory.clear();
 }
 
+/**
+ * 态切换高度补偿量（纯函数——可测）。该轮切换前底边在视口顶之上时，Δ 全部
+ * 体现为视口内容位移 → 返回 Δ（调用方 scrollTop += Δ）；视口下方/跨越视口顶的
+ * 轮返回 0（不补：下方变化不影响视口内容；跨顶的轮 Δ 部分在视口内，补了反跳）。
+ */
+export function computeFoldCompensation(
+  prevHeight: number,
+  newHeight: number,
+  offsetTop: number,
+  scrollTop: number,
+): number {
+  const delta = newHeight - prevHeight;
+  if (Math.abs(delta) < 1 || prevHeight <= 0 || newHeight <= 0) return 0;
+  const prevBottom = offsetTop + prevHeight;
+  return prevBottom <= scrollTop ? delta : 0;
+}
+
 export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initialFold, sessionId, children }: TurnFoldProps) {
   const { t } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -103,6 +120,38 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
     io.observe(el);
     return () => io.disconnect();
   }, [folded, hasIO, pinned]);
+
+  // 态切换高度补偿（零扰动不变式的执行面——占位等高是数据面，这里是动作面）：
+  // 折叠↔展开时容器高度变 Δ；若该轮在视口上方（底部 ≤ scrollTop），Δ 全部体现
+  // 为视口内容位移 → scrollTop += Δ 抵消。视口下方变化不影响视口内容，不补。
+  // 吸附态下无此补偿时：MessageFlow 的 layoutEffect 会 scrollTop=scrollHeight 把
+  // 视口拽到底——上方一轮展开 3000px 就跳 3000px，跳走后该轮离开缓冲区折叠，
+  // 折叠又跳回……这是「中段闪烁」的真实环路（上一版只做占位等高对首帧估算轮
+  // 无效：估算 144 → 实测 3000 的跳变仍在）。补偿后视口纹丝不动，IO 判定不翻。
+  const prevFoldedRef = useRef(folded);
+  const prevHeightForFoldRef = useRef(0);
+  useLayoutEffect(() => {
+    const el = bodyRef.current ?? placeholderRef.current;
+    if (el === null) return;
+    const h = el.getBoundingClientRect().height;
+    const wasFolded = prevFoldedRef.current;
+    prevFoldedRef.current = folded;
+    if (wasFolded !== folded && prevHeightForFoldRef.current > 0 && h > 0) {
+      // 最近滚动祖先（.msg-flow）：overflowY 非 visible。jsdom 无样式表计算，
+      // 测试经内联 style 对齐。
+      let sc: HTMLElement | null = el.parentElement;
+      while (sc !== null) {
+        const oy = getComputedStyle(sc).overflowY;
+        if (oy !== "visible" && oy !== "" && oy !== "clip") break;
+        sc = sc.parentElement;
+      }
+      if (sc !== null) {
+        const comp = computeFoldCompensation(prevHeightForFoldRef.current, h, el.offsetTop, sc.scrollTop);
+        if (comp !== 0) sc.scrollTop += comp;
+      }
+    }
+    prevHeightForFoldRef.current = h;
+  }, [folded]);
 
   // 展开态：布局后记录实测高度（供折叠时占位等高——零扰动不变式的数据面）
   useEffect(() => {

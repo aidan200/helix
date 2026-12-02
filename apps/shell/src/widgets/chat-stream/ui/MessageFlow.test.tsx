@@ -1147,4 +1147,38 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     expect(foldBand).toBe(1);
     (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = OrigMock;
   });
+
+  // ── 真实环路（吸附态）：上方轮展开 → 总高 +Δ → MessageFlow 贴底 scrollTop=scrollHeight
+  // → 视口跳 Δ → 该轮离开缓冲区折叠 → 又跳回……TurnFold 态切换补偿 scrollTop += Δ
+  //（上方轮）使视口内容不动，环路断。几何用例在 TurnFold.test.tsx（纯函数）。
+  it("态切换补偿：上方轮展开时 scrollTop 同步 +Δ（几何 mock 经全局 prototype 生效）", () => {
+    installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    // 全局几何：.turn-fold 容器 3000px、占位 144px、offsetTop 100（视口上方）；其余元素 0
+    const origGBCR = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const h = this.classList.contains("turn-fold") ? 3000 : this.classList.contains("turn-fold-placeholder") ? 144 : 0;
+      return { height: h, width: 0, top: 0, left: 0, right: 0, bottom: h, x: 0, y: 0, toJSON() { return {}; } } as DOMRect;
+    };
+    const origOT = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { get() { return 100; }, configurable: true });
+    try {
+      ui(<MessageFlow />);
+      const flow = document.querySelector(".msg-flow") as HTMLElement;
+      flow.style.overflowY = "auto";
+      Object.defineProperty(flow, "scrollHeight", { value: 20000, configurable: true });
+      Object.defineProperty(flow, "clientHeight", { value: 800, configurable: true });
+      flow.scrollTop = 15000;
+      flush();
+      pred = () => false;
+      flush(); // u5 折叠（prevH 记为 144）
+      const before = flow.scrollTop;
+      pred = (el) => (el as HTMLElement).dataset.turnKey === "u5";
+      flush(); // u5 展开 → 3000 − 144 = +2856 补偿
+      expect(flow.scrollTop).toBe(before + 2856);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = origGBCR;
+      if (origOT) Object.defineProperty(HTMLElement.prototype, "offsetTop", origOT);
+    }
+  });
 });
