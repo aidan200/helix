@@ -25,6 +25,60 @@ fn debug_enabled() -> bool {
     std::env::var_os("HELIX_SHELL_DEBUG").is_some()
 }
 
+/// 外链放行判定（on_new_window 处理面）：只放 http/https——壳只承载本地
+/// 应用页，其余 scheme（file/javascript/自定义）一律交 tauri 缺省 Deny。
+fn is_external_link(url: &tauri::Url) -> bool {
+    url.scheme() == "http" || url.scheme() == "https"
+}
+
+/// 外链交系统默认浏览器（on_new_window 处理面）。argv 与 daemon
+/// `infrastructure/open-url.ts` 同形：darwin `open` / linux `xdg-open` /
+/// win32 `cmd.exe /d /s /c start "" "<url>"`。
+///
+/// 同步等退出（open/xdg-open 即返；不留僵尸子进程）；非零退出转 Err。
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn open_external(url: &str) -> std::io::Result<()> {
+    let (program, args) = external_open_argv(url);
+    let status = std::process::Command::new(program).args(args).status()?;
+    exit_status_to_result(status)
+}
+
+/// darwin/linux 档 argv：`open <url>` / `xdg-open <url>`，url 作单一独立参数
+/// 直传（exec 语义，不经 shell 重解析，元字符无需转义）。
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn external_open_argv(url: &str) -> (&'static str, Vec<String>) {
+    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    (program, vec![url.to_string()])
+}
+
+/// win32 档：`start` 是 cmd 内建（非可执行映像），须经 cmd.exe 包装；首参 `""`
+/// 是 start 的窗口标题占位；url 整体加引号（& 等元字符否则被 cmd 当命令分隔符
+/// 腰斩），内部引号按 cmd 规则翻倍。raw_arg 绕过 MSVC 重转义（argv 已是最终形态）。
+#[cfg(target_os = "windows")]
+fn open_external(url: &str) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let status = std::process::Command::new("cmd.exe")
+        .raw_arg(win32_open_raw_arg(url))
+        .status()?;
+    exit_status_to_result(status)
+}
+
+/// win32 档 raw_arg 终态字串（与 daemon open-url.ts 的 quoteCmdArg 同形：
+/// 内部引号翻倍后整体加引号）。
+#[cfg(target_os = "windows")]
+fn win32_open_raw_arg(url: &str) -> String {
+    let quoted = format!("\"{}\"", url.replace('"', "\"\""));
+    format!("/d /s /c start \"\" {quoted}")
+}
+
+fn exit_status_to_result(status: std::process::ExitStatus) -> std::io::Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("exit status {status}")))
+    }
+}
+
 /// W6a 原生目录选择注入脚本（F3 裁决：壳唯一原生 UX 能力面）。
 ///
 /// 挂 `window.helixPickDirectory`：调 tauri-plugin-dialog 的 open（directory+
@@ -261,6 +315,23 @@ fn build_main_window(app: &AppHandle) {
         .initialization_script(HOTKEY_INIT_SCRIPT)
         // 系统通知 P0：追加通知投递挂载点（纯浏览器 dev 无挂载点 → 分流桥休眠）
         .initialization_script(NOTIFY_INIT_SCRIPT)
+        // 登录可用性修复批（2026-11-24）：target=_blank 链接交系统默认浏览器。
+        // 壳只承载本地应用页（无远程内容），链接面全部来自应用自身——订阅登录
+        // 授权/设备码验证链接、文档链接等。此前无处理：WKWebView 不自行开新窗，
+        // 点了没反应（事故形态「设备码登录只显示 code、打不开浏览器」）。
+        .on_new_window(|url, _features| {
+            if is_external_link(&url) {
+                if let Err(err) = open_external(url.as_str()) {
+                    // 失败留痕只记主机名（授权 url 含 state 查询串，不整串进日志）
+                    eprintln!(
+                        "helix-shell: 外链拉起系统浏览器失败（host={}）：{}",
+                        url.host_str().unwrap_or(""),
+                        err
+                    );
+                }
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
         .build();
     set_native_window_background(app, "main", bg);
     set_native_window_appearance(app, "main", is_dark_background(bg));
@@ -596,5 +667,48 @@ mod tests {
         // 仍被接受——属 read_dir 无序首中风险的已知边界（评审 F5 #4 只裁注释，
         // 不改判定面；若后续收紧按 dot 规则外的形状校验）
         assert!(is_sidecar_binary_name("helix-daemon-x86_64-apple-darwin-aarch64-apple-darwin"));
+    }
+
+    // 外链放行矩阵（on_new_window 处理面）：只放 http/https；壳只承载本地应用页，
+    // file/javascript/自定义 scheme（含 helix:// 深链）一律交 tauri 缺省 Deny。
+    #[test]
+    fn external_link_scheme_matrix() {
+        for ok in ["https://example.com/a?b=1", "http://127.0.0.1:5173/"] {
+            assert!(is_external_link(&ok.parse().unwrap()), "{ok}");
+        }
+        for deny in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "helix://auth/callback",
+            "mailto:a@b.c",
+        ] {
+            assert!(!is_external_link(&deny.parse().unwrap()), "{deny}");
+        }
+    }
+
+    // darwin/linux 档 argv 形态：url 作单一独立参数直传（exec 语义不经 shell，
+    // 元字符无需转义也不得被拆分）——与 daemon open-url.ts 同形契约。
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn external_open_argv_unix_shape() {
+        let url = "https://example.com/a?x=1&y=2";
+        let (program, args) = external_open_argv(url);
+        assert_eq!(program, if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
+        assert_eq!(args, vec![url.to_string()]);
+    }
+
+    // win32 档 raw_arg 终态：首参 "" 是 start 标题占位；url 整体加引号；内部引号
+    // 按 cmd 规则翻倍——与 daemon open-url.ts quoteCmdArg 同形契约。
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn win32_open_raw_arg_shape() {
+        assert_eq!(
+            win32_open_raw_arg("https://example.com/a?x=1&y=2"),
+            "/d /s /c start \"\" \"https://example.com/a?x=1&y=2\""
+        );
+        assert_eq!(
+            win32_open_raw_arg("https://example.com/?q=\"hi\""),
+            "/d /s /c start \"\" \"https://example.com/?q=\"\"hi\"\"\""
+        );
     }
 }
