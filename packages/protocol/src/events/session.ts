@@ -129,3 +129,20 @@ export interface SessionInstanceChannelsResultEvent
   channel?: "session";
   type: "session.instanceChannels.result";
 }
+
+/**
+ * session.entryImage.result：原图按需拉取结果（图片下行三级管线批）。
+ * 点对点回执——仅发给发起命令的连接。原图可能已被会话库压缩迁移
+ * 替换为省略注记（非 dataURL）——此时 dataUrl = null，前端维持缩略图。
+ */
+export interface SessionEntryImageResultEventPayload {
+  entryId: string;
+  index: number;
+  /** 原图 dataURL；库中无原图（省略注记 / 越界 / 条目不存在）= null */
+  dataUrl: string | null;
+}
+export interface SessionEntryImageResultEvent
+  extends EventFrame<SessionEntryImageResultEventPayload> {
+  channel?: "session";
+  type: "session.entryImage.result";
+}

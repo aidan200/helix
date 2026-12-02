@@ -29,6 +29,7 @@ import type {
   SessionListResultEvent,
   SessionLoadHistoryResultEvent,
   SessionInstanceChannelsResultEvent,
+  SessionEntryImageResultEvent,
   SessionPlanChangedEvent,
   SessionSnapshotEvent,
 } from "./session";
@@ -257,6 +258,7 @@ export type EventEnvelope =
   | SessionListResultEvent
   | SessionLoadHistoryResultEvent
   | SessionInstanceChannelsResultEvent
+  | SessionEntryImageResultEvent
   | ChatStreamDeltaEvent
   | ChatTurnStartedEvent
   | ChatTurnCompletedEvent
@@ -431,6 +433,7 @@ export const EVENT_TYPES = [
   "session.list.result",
   "session.loadHistory.result",
   "session.instanceChannels.result",
+  "session.entryImage.result",
   "chat.stream.delta",
   "chat.turn.started",
   "chat.turn.completed",
@@ -656,6 +659,7 @@ export const EVENT_CHANNELS = {
   "session.list.result": "session",
   "session.loadHistory.result": "session",
   "session.instanceChannels.result": "session",
+  "session.entryImage.result": "session",
   "chat.stream.delta": "chat",
   "chat.turn.started": "chat",
   "chat.turn.completed": "chat",

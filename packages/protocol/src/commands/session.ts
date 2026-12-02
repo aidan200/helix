@@ -2,6 +2,7 @@
 import type { CommandFrame } from "../envelope";
 import type { SessionListResultPayload } from "../events";
 import type { SessionLoadHistoryResultEventPayload } from "../events/session";
+import type { SessionEntryImageResultEventPayload } from "../events/session";
 import type { EntryDto } from "../types/session";
 
 export interface ChatSendPayload {
@@ -181,6 +182,25 @@ export interface SessionInstanceChannelsCommand
   extends CommandFrame<SessionInstanceChannelsPayload> {
   type: "session.instanceChannels";
 }
+
+/**
+ * session.entryImage 载荷（图片下行三级管线批）：按需拉取某条目的
+ * 原图。实时路与快照路下行的 images 一律是 wire 缩略副本（≤ wire 单图
+ * 预算）；用户点开放大时经本命令点对点拉原图 dataURL，关闭即释放——
+ * 原图永不常驻前端状态。信封 sessionId 必填。
+ */
+export interface SessionEntryImagePayload {
+  /** 持图条目 id（工具卡 / 用户消息条目） */
+  entryId: string;
+  /** images 数组下标（缺省 0） */
+  index?: number;
+}
+
+export interface SessionEntryImageCommand extends CommandFrame<SessionEntryImagePayload> {
+  type: "session.entryImage";
+}
+
+export type SessionEntryImageResult = SessionEntryImageResultEventPayload;
 
 /**
  * session.delete 载荷（Q-4④）：信封 sessionId 必填；payload 空（路由位在

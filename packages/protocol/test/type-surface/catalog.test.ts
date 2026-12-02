@@ -250,6 +250,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
         "provider.list",
         "provider.set",
         "session.delete",
+        "session.entryImage",
         "session.instanceChannels",
         "session.list",
         "session.loadHistory",
@@ -430,6 +431,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
         "model.set_default.result",
       "model.set_thinking_default.result",
         "provider.list.result",
+        "session.entryImage.result",
         "session.instanceChannels.result",
         "session.list.result",
         "session.list_changed",
@@ -662,6 +664,7 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
     expect(roster("compaction")).toEqual(["compaction.completed"]);
     expect(roster("session")).toEqual([
       "diff.changed",
+      "session.entryImage.result",
       "session.instanceChannels.result",
       "session.list.result",
       "session.list_changed",
@@ -747,11 +750,11 @@ describe("catalog：命令/事件目录完备性与八族登记（源 TP-CL2-③
     ]);
   });
 
-  test("目录计数（skills 删除批 +1 后）：EVENT_TYPES 171 / EVENT_CHANNELS 171 键 / COMMAND_TYPES 141", () => {
-    expect(EVENT_TYPES.length).toBe(171); // skills 删除批 +1（agent.skill.remove.result）后当前值；凭证派生批 +1 后此前 170
-    expect(new Set(EVENT_TYPES).size).toBe(171); // skills 删除批 +1 后当前值；无重复
-    expect(Object.keys(EVENT_CHANNELS).length).toBe(171); // skills 删除批 +1（agent.skill.remove.result 登记 channel "agent"）后当前值
-    expect(COMMAND_TYPES.length).toBe(141); // skills 删除批 +1（agent.skill.remove）后当前值；此前 140
+  test("目录计数（图片下行三级管线批 +1 后）：EVENT_TYPES 172 / EVENT_CHANNELS 172 键 / COMMAND_TYPES 142", () => {
+    expect(EVENT_TYPES.length).toBe(172); // 图片下行三级管线批 +1 后当前值；此前：图片下行三级管线批 +1（session.entryImage.result）后当前值；此前：skills 删除批 +1 后 171
+    expect(new Set(EVENT_TYPES).size).toBe(172); // 图片下行三级管线批 +1 后当前值；此前：图片下行三级管线批 +1 后当前值；无重复
+    expect(Object.keys(EVENT_CHANNELS).length).toBe(172); // 图片下行三级管线批 +1 后当前值；此前：图片下行三级管线批 +1（session.entryImage.result 登记 channel "session"）后当前值
+    expect(COMMAND_TYPES.length).toBe(142); // 图片下行三级管线批 +1 后当前值；此前：图片下行三级管线批 +1（session.entryImage）后当前值；此前：skills 删除批 +1 后 141
   });
 
 });

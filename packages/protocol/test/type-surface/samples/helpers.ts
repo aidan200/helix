@@ -398,6 +398,9 @@ export function summarizeEvent(event: EventEnvelope): string {
     case "session.instanceChannels.result":
       // channels 惰性化批：实例通道历史回执（打开抽屉重建完整时间线）
       return `instance-channels-result:${event.payload.instanceId}:${String(event.payload.hasMore)}:${event.payload.nextCursor ?? "-"}`;
+    case "session.entryImage.result":
+      // 图片下行三级管线批：原图按需拉取回执（null = 库中无原图，前端维持缩略图）
+      return `entry-image-result:${event.payload.entryId}:${event.payload.index}:${event.payload.dataUrl ? "data" : "none"}`;
     case "steward.action.completed":
       // B1 两段式确认批：确认动作执行完成帧（点对点）
       return `steward-action-completed:${event.payload.actionId}:${String(event.payload.ok)}:${event.payload.detail}`;
@@ -474,6 +477,9 @@ export function dispatchCommand(cmd: CommandEnvelope): string {
     case "session.instanceChannels":
       // channels 惰性化批：抽屉打开按需拉全量通道历史（快照只携带预览条）
       return `instance-channels:${cmd.sessionId ?? "-"}:${cmd.payload.instanceId}`;
+    case "session.entryImage":
+      // 图片下行三级管线批：点开放大时按需拉原图（wire 常驻缩略副本）
+      return `entry-image:${cmd.sessionId ?? "-"}:${cmd.payload.entryId}:${cmd.payload.index ?? 0}`;
     case "session.delete":
       return `session-delete:${cmd.sessionId ?? "-"}`;
     // ── v0.2 model 族 ──

@@ -17,6 +17,7 @@ import type {
   SessionListCommand,
   SessionLoadHistoryCommand,
   SessionInstanceChannelsCommand,
+  SessionEntryImageCommand,
   SessionDeleteCommand,
   AskAnswerCommand,
 } from "./session";
@@ -177,6 +178,7 @@ export type CommandEnvelope =
   | SessionListCommand
   | SessionLoadHistoryCommand
   | SessionInstanceChannelsCommand
+  | SessionEntryImageCommand
   | SessionDeleteCommand
   | ModelSetCommand
   | ModelGetCommand
@@ -384,6 +386,7 @@ export const COMMAND_TYPES = [
   "session.list",
   "session.loadHistory",
   "session.instanceChannels",
+  "session.entryImage",
   "session.delete",
   "model.set",
   "model.get",
