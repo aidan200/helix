@@ -27,6 +27,124 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/shared/i18n";
 
+/**
+ * 图片并发解码上限：缩略图 data URL 的 <img> 虽然无网络往返，但每张仍需 WKWebView
+ * 主线程解码 + 合成；折叠轮展开时百余张同时进入「将可见」判定 → 批量解码 →
+ * 主线程长任务 → 上方历史重排抖动（用户感知为「闪烁一段时间后恢复」）。逐个
+ * （限并发）解码把一次性长任务切成小片，每片之间让出主线程给布局/paint。
+ */
+const CONCURRENT_DECODE = 4;
+
+/** 全局解码闸（模块级——跨 ImageStrip 实例共额）：运行中计数 + 等待队列。 */
+let running = 0;
+const waiting: Array<() => void> = [];
+
+/** 闸位同步档：全局有余量时同步占位（返回释放函数）；无余量返回 null（调用方走排队档）。 */
+function tryAcquireSync(): (() => void) | null {
+  if (running >= CONCURRENT_DECODE) return null;
+  running += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    running -= 1;
+    waiting.shift()?.();
+  };
+}
+
+/** 测试钩子：当前运行计数 + 等待队列长度 + 强制清零（跨用例隔离——cleanup 卸载在途图归还后仍可能有排队者残留在队列）。 */
+export const __decodeGate = {
+  snapshot: () => ({ running, waiting: waiting.length }),
+  reset: () => {
+    running = 0;
+    waiting.length = 0;
+  },
+};
+
+/** 闸位排队档：挂到等待队列，前序释放时依次唤醒。返回 [promise, 出队函数]——
+ *  调用方卸载时出队（已死的排队者不该占用前序释放的唤醒机会）。 */
+function acquireSlot(): [Promise<() => void>, () => void] {
+  const now = tryAcquireSync();
+  if (now !== null) return [Promise.resolve(now), () => {}];
+  let wake: (() => void) | null = null;
+  const p = new Promise<() => void>((resolve) => {
+    wake = () => resolve(tryAcquireSync() ?? (() => {}));
+    waiting.push(wake);
+  });
+  return [p, () => {
+    const i = waiting.indexOf(wake!);
+    if (i >= 0) waiting.splice(i, 1);
+  }];
+}
+
+/**
+ * 单张缩略图（占位 → 限并发加载 → onLoad 后 fade-in）。
+ *
+ * 为什么存在：<img src={dataURL}> 挂载即触发解码；一个折叠轮展开时百余张同时挂载
+ * = 百余次解码在同一帧竞争主线程。占位阶段 <img> 不挂 src（零解码），仅渲染与
+ * 终态同尺寸的静态骨架盒（尺寸由 CSS 64×64 固定，布局期即确定——不依赖解码）；
+ * 取得闸位后才挂 src，onLoad 切 loaded 态（opacity 过渡，不动布局）。
+ * 图片尺寸占位 + 逐个加载 = 布局抖动的两个源头同时切断。
+ */
+function Thumb({
+  src,
+  label,
+  alt,
+  onOpen,
+}: {
+  src: string;
+  label: string;
+  alt: string;
+  onOpen: () => void;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [srcReady, setSrcReady] = useState(false);
+  // 闸位生命周期 = 挂 src 到 onLoad/onError（解码任务期）：加载完即归还额度，排队者
+  // 依次前移。卸载时若仍在途也归还（防泄漏——折叠卸载/会话切换）。
+  const releaseRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const sync = tryAcquireSync();
+    if (sync !== null) {
+      releaseRef.current = sync;
+      setSrcReady(true);
+      return () => {
+        sync();
+        releaseRef.current = null;
+      };
+    }
+    let cancelled = false;
+    const [ticket, leaveQueue] = acquireSlot();
+    void ticket.then((r) => {
+      if (cancelled) {
+        r();
+        return;
+      }
+      releaseRef.current = r;
+      setSrcReady(true);
+    });
+    return () => {
+      cancelled = true;
+      leaveQueue();
+      releaseRef.current?.();
+      releaseRef.current = null;
+    };
+  }, []);
+  const settle = () => {
+    setLoaded(true);
+    releaseRef.current?.();
+    releaseRef.current = null;
+  };
+  return (
+    <button type="button" className="img-thumb" data-loaded={loaded ? "true" : undefined} aria-label={label} onClick={onOpen}>
+      {srcReady ? (
+        <img src={src} width={64} height={64} alt={alt} decoding="async" onLoad={settle} onError={settle} />
+      ) : (
+        <span className="img-thumb-skeleton" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 interface ImageStripProps {
   /** base64 data URL 数组（协议 v0.10 images；空数组不渲染）；非 data:image 项按省略注记降级渲染 */
   images: readonly string[];
@@ -129,15 +247,13 @@ const ImageStrip = function ImageStrip({ images, loadOriginal, onClose }: ImageS
           // 替换的省略注记（原图在会话库）——当 src 渲染只会破图问号，降级为
           // 可读说明卡（title 携原文，可见可复制；无放大语义）。
           DATA_IMAGE_RE.test(src) ? (
-            <button
+            <Thumb
               key={i}
-              type="button"
-              className="img-thumb"
-              aria-label={t("chat.attach.enlarge")}
-              onClick={() => setEnlarged(i)}
-            >
-              <img src={src} alt={t("chat.attach.imageAlt", { n: i + 1 })} loading="lazy" />
-            </button>
+              src={src}
+              label={t("chat.attach.enlarge")}
+              alt={t("chat.attach.imageAlt", { n: i + 1 })}
+              onOpen={() => setEnlarged(i)}
+            />
           ) : (
             <span key={i} className="img-note" title={src}>
               🖼 {src}

@@ -1128,7 +1128,13 @@ html.light .bubble code.inline { color: var(--accent); }
   border: 1px solid rgb(var(--edge-rgb) / 0.2); border-radius: 6px; overflow: hidden;
   background: rgb(var(--void-rgb) / 0.5);
 }
-.img-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.img-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 160ms ease-out; }
+.img-thumb[data-loaded="true"] img { opacity: 1; }
+/* 占位骨架：与终态同尺寸（64×64 由 .img-thumb 盒固定），静态不闪烁——加载期布局零抖动 */
+.img-thumb-skeleton { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, rgb(var(--edge-rgb) / 0.12), rgb(var(--edge-rgb) / 0.04)); }
+@media (prefers-reduced-motion: reduce) {
+  .img-thumb img { transition: none; }
+}
 .img-lightbox {
   position: fixed; inset: 0; z-index: 90; cursor: zoom-out;
   display: flex; align-items: center; justify-content: center;
