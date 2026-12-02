@@ -554,6 +554,27 @@ export function diffChangedFrame(sessionId: string, payload: DiffChangedPayload)
   };
 }
 
+// ── 实时路 images 缩略化辅助（图片下行三级管线批）──────────────────
+// 带图帧族恰好两个（message.completed user 附件 / tool.call.result 工具图），
+// 都在 payload.entry.images——以帧类型窄化而非 payload 扫描（协议内两处
+// images 字段的位置就是契约）。原图留在领域事件/会话库；帧上换缩略副本。
+
+type WithImages = { payload: { entry: { images?: string[] } } };
+
+/** 取帧上 images 副本（无图帧 = undefined，调用方走同步 push 不开异步分支）。 */
+export function imagesOfEnvelope(frame: EventEnvelope): string[] | undefined {
+  if (frame.type !== "chat.message.completed" && frame.type !== "tool.call.result") return undefined;
+  const images = (frame as unknown as WithImages).payload.entry.images;
+  return images !== undefined && images.length > 0 ? [...images] : undefined;
+}
+
+/** 回写缩略副本（保持原帧对象形状，仅替换 images 数组）。 */
+export function withEnvelopeImages(frame: EventEnvelope, images: string[]): EventEnvelope {
+  const inner = frame as unknown as WithImages;
+  const next: WithImages = { ...inner, payload: { ...inner.payload, entry: { ...inner.payload.entry, images } } };
+  return next as unknown as EventEnvelope;
+}
+
 /** coord.changed 通知文案（服务层人读单源，前端零二次叙述；syncHint 同规）。 */
 function coordNoticeText(kind: string, p: CoordLeasePayload): string {
   const scope = p.scopeDesc;

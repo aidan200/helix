@@ -94,8 +94,7 @@ import {
   handleSessionLoadHistory,
   handleSessionList,
   handleSessionSubscribe,
-  handleSessionUnsubscribe,
-} from "./handlers/session";
+  handleSessionUnsubscribe, handleSessionEntryImage } from "./handlers/session";
 import { handleTraceQuery } from "./handlers/trace";
 import {
   handleKgBootstrapCreate,
@@ -689,6 +688,8 @@ export class WsServerAdapter {
         return handleSessionLoadHistory(this.contexts.sessionContext(ws, type, payload, envelope));
       case "session.instanceChannels":
         return handleSessionInstanceChannels(this.contexts.sessionContext(ws, type, payload, envelope));
+      case "session.entryImage":
+        return handleSessionEntryImage(this.contexts.sessionContext(ws, type, payload, envelope));
       case "session.delete":
         return handleSessionDelete(this.contexts.sessionContext(ws, type, payload, envelope));
       // ── v0.1 编排命令（契约 §4；AD-1 迁出 handlers/agent.ts）──

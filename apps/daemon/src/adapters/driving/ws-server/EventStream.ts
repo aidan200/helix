@@ -66,9 +66,10 @@ import type {
 } from "@helix/protocol";
 import { PROTOCOL_VERSION, SYSTEM_SESSION_ID } from "@helix/protocol";
 import type { TaskStatus } from "@helix/protocol";
-import { domainEventToEnvelope, diffChangedFrame, sessionMetaDto } from "./DtoMapper";
+import { domainEventToEnvelope, diffChangedFrame, imagesOfEnvelope, sessionMetaDto, withEnvelopeImages } from "./DtoMapper";
 import { isWireMainAttribution, WIRE_LEGACY_MAIN_ID } from "./EntryDtoMapper";
 import type { SessionListChange } from "../../../application/ports/inbound/SessionDirectoryPort";
+import { thumbnailImagesOf } from "../../../application/services/imageDownscale";
 
 /** steward.notify 出口去重短窗（确认链路修复批⑥：同 key 重复在此窗内直接丢弃
  *  ——叠加感知服务限流（E-250 ≤4/h）之上，不替代）。 */
@@ -775,7 +776,19 @@ export class EventStream implements EventPublisherPort {
       mainInstanceId: this.deps.mainInstanceIdFor?.(event.sessionId),
     });
     if (envelope === null) return;
-    this.push(envelope);
+    // 图片下行三级管线批：实时路 images 缩略化（与快照路 capImagesBytes 同
+    // 口径的 wire 护栏——此前原图 base64 直发无上限）。映射面保持同步（顺序
+    // 不变式：duration/投影上下文已在上文同步读毕）；仅带图帧在 push 前异步
+    // 压缩——tool.call.result / message.completed 是叶子帧（前端按 id upsert），
+    // 晚到几十 ms 不影响后续帧语义。压缩失败直通原图（与快照路降级序同）。
+    const images = imagesOfEnvelope(envelope);
+    if (images === undefined) {
+      this.push(envelope);
+      return;
+    }
+    void thumbnailImagesOf(images).then((thumbs) => {
+      this.push(withEnvelopeImages(envelope, thumbs));
+    });
   }
 
   publishDelta(delta: StreamDelta): void {

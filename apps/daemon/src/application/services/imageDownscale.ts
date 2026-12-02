@@ -104,12 +104,14 @@ const WIRE_LADDER: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * 把超预算图 dataURL 编码为 wire 可承载的压缩副本（JPEG/WebP）。
- *
- * @returns null = 非法 dataURL / GIF（动图不可缩）/ 阶梯走尽仍超目标；
- *          非 null = 新 dataURL（字节 ≤ WIRE_ENCODE_TARGET_BYTES）。
+ * 通用阶梯编码：按「长边 × 质量」逐级尝试直至产物 ≤ 目标字节；走尽 → null。
+ * GIF 直返 null（动图直通语义）；非法 dataURL / sharp 不可用 / 解码失败 → null。
  */
-export async function encodeForWireDataUrl(dataUrl: string): Promise<string | null> {
+async function encodeLadder(
+  dataUrl: string,
+  ladder: ReadonlyArray<readonly [number, number]>,
+  targetBytes: number,
+): Promise<string | null> {
   const m = /^data:(image\/[a-z+.-]+);base64,([A-Za-z0-9+/=]+)$/s.exec(dataUrl);
   if (m === null || m[1] === undefined || m[2] === undefined) return null;
   const [, mime, b64] = m as unknown as [string, string, string];
@@ -125,9 +127,9 @@ export async function encodeForWireDataUrl(dataUrl: string): Promise<string | nu
     const mod = (await import("sharp")) as unknown as { default: (b: Uint8Array) => SharpInstance };
     sharpFactory = mod.default;
   } catch {
-    return null; // sharp 不可用 → 省略注记回落
+    return null; // sharp 不可用 → 调用方回落
   }
-  for (const [edge, quality] of WIRE_LADDER) {
+  for (const [edge, quality] of ladder) {
     try {
       const inst = sharpFactory(bytes);
       const meta = await inst.metadata();
@@ -139,7 +141,7 @@ export async function encodeForWireDataUrl(dataUrl: string): Promise<string | nu
         longEdge > edge ? (longEdge === width ? inst.resize({ width: edge }) : inst.resize({ height: edge })) : inst;
       const hasAlpha = meta.hasAlpha === true;
       const encoded = await (hasAlpha ? pipeline.webp({ quality }) : pipeline.jpeg({ quality })).toBuffer();
-      if (encoded.byteLength <= WIRE_ENCODE_TARGET_BYTES) {
+      if (encoded.byteLength <= targetBytes) {
         const outMime = hasAlpha ? "image/webp" : "image/jpeg";
         return `data:${outMime};base64,${encoded.toString("base64")}`;
       }
@@ -149,4 +151,54 @@ export async function encodeForWireDataUrl(dataUrl: string): Promise<string | nu
     }
   }
   return null;
+}
+
+/**
+ * 把超预算图 dataURL 编码为 wire 可承载的压缩副本（JPEG/WebP）——快照路
+ * 语义（SnapshotMapper.capImagesBytes）：1536 长边起步、目标 ≤ 70KB。
+ *
+ * @returns null = 非法 dataURL / GIF（动图不可缩）/ 阶梯走尽仍超目标；
+ *          非 null = 新 dataURL（字节 ≤ WIRE_ENCODE_TARGET_BYTES）。
+ */
+export async function encodeForWireDataUrl(dataUrl: string): Promise<string | null> {
+  return encodeLadder(dataUrl, WIRE_LADDER, WIRE_ENCODE_TARGET_BYTES);
+}
+
+// ── 缩略图阶梯（图片下行三级管线批）──────────────────────────────────
+// 实时路（tool.call.result / message.completed 帧）images 常驻前端状态——
+// 此前原图 base64 直发无上限（事故会话单帧 11.7MB，115 累计 388MB 进
+// React 状态 → WKWebView 卡死白屏）。缩略图只服务「页面扫一眼 + 点开判定」，
+// 长边 512 起步（位图内存 ≤ 1MB，与字节无关的解码面护栏）；原图经
+// session.entryImage 点开按需拉、关闭即释放。
+
+/** 缩略图长边起点：卡片缩略位视觉上限；位图内存 ≈ 512²×4 = 1MB/张。 */
+export const THUMBNAIL_MAX_EDGE = 512;
+const THUMBNAIL_TARGET_BYTES = 48 * 1024;
+
+/** 缩略图阶梯：512 起步（小图不放大——长边 ≤ 档位直通原尺寸只压质量）。 */
+const THUMBNAIL_LADDER: ReadonlyArray<readonly [number, number]> = [
+  [THUMBNAIL_MAX_EDGE, 80],
+  [384, 72],
+  [256, 65],
+];
+
+/**
+ * 把 dataURL 编码为缩略图副本（实时路下行用）。与 wire 阶梯同机制、不同
+ * 目标：尺寸 + 字节双上限（wire 阶梯只管字节——1500×900 PNG 若 ≤70KB 直通
+ * 仍解码为 5.4MB 位图）。编码不可行（GIF / 垃圾字节）→ null（调用方原图直通）。
+ */
+export async function encodeThumbnailDataUrl(dataUrl: string): Promise<string | null> {
+  return encodeLadder(dataUrl, THUMBNAIL_LADDER, THUMBNAIL_TARGET_BYTES);
+}
+
+/**
+ * 实时路下行缩略图化（图片下行三级管线批）：images 数组 → 逐图缩略副本。
+ * EventStream.publish 对带图帧（tool.call.result / chat.message.completed）在
+ * push 前调用——wire 常驻只承载缩略副本；编码不可行（GIF/垃圾字节/sharp 缺席）
+ * → 原图直通（与快照路 capImagesBytes 降级序同）。原图仍随领域事件落库
+ *（session.entryImage 按需拉取面）。空数组零异步开销。
+ */
+export async function thumbnailImagesOf(images: readonly string[]): Promise<string[]> {
+  if (images.length === 0) return [];
+  return Promise.all(images.map(async (url) => (await encodeThumbnailDataUrl(url)) ?? url));
 }

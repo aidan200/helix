@@ -16,7 +16,7 @@
  * 回调 + 3 个共享辅助，经 SessionCommandContext 由 WsServerAdapter 供出
  * （handlers/context.ts 承载）。
  */
-import type { SessionListResultEvent, SessionLoadHistoryResultEvent, SessionInstanceChannelsResultEvent, ErrorCode } from "@helix/protocol";
+import type { SessionListResultEvent, SessionLoadHistoryResultEvent, SessionInstanceChannelsResultEvent, SessionEntryImageResultEvent, ErrorCode } from "@helix/protocol";
 import { PROTOCOL_VERSION, SYSTEM_SESSION_ID } from "@helix/protocol";
 import { historyPage, HISTORY_PAGE_DEFAULT, HISTORY_PAGE_MAX, instanceChannelsPage } from "../DtoMapper";
 import type { SessionCommandContext } from "./context";
@@ -183,6 +183,59 @@ export function handleSessionInstanceChannels(ctx: SessionCommandContext): void 
       ctx.commandError(ctx.type, code, (err as Error).message);
     }
   })();
+}
+
+/**
+ * session.entryImage（原图按需拉取，图片下行三级管线批）：wire 常驻的 images
+ * 一律是缩略副本；用户点开放大时经本命令点对点拉原图。取数两路：工具图在
+ * view.toolCalls（tool_calls.images 列，落盘即原图）；user 附件图在
+ * view.session.entries（message.images）。越界 / 条目不存在 / 库中已是省略
+ * 注记（非 dataURL——存量库迁移产物）→ dataUrl=null（前端维持缩略图）。
+ * 与 loadHistory 同口径经 getSessionView（冷会话由它恢复）。
+ */
+export function handleSessionEntryImage(ctx: SessionCommandContext): void {
+  const sender = ctx.ws.data.sender ?? ctx.rawSender();
+  if (typeof ctx.payload.entryId !== "string" || ctx.payload.entryId === "") {
+    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.entryId 应为非空 string");
+  }
+  const rawIndex = ctx.payload.index;
+  if (rawIndex !== undefined && (typeof rawIndex !== "number" || !Number.isInteger(rawIndex) || rawIndex < 0)) {
+    return ctx.commandError(ctx.type, "command.invalid_payload", "payload.index 应为非负整数");
+  }
+  const entryId = ctx.payload.entryId;
+  const index = rawIndex ?? 0;
+  const target = typeof ctx.envelope.sessionId === "string" && ctx.envelope.sessionId !== "" ? ctx.envelope.sessionId : undefined;
+  void (async () => {
+    try {
+      const sessionId = await ctx.directory.resolveTarget(target);
+      const view = await ctx.directory.getSessionView(sessionId);
+      const dataUrl = originalImageOf(view, entryId, index);
+      const frame: SessionEntryImageResultEvent = {
+        v: PROTOCOL_VERSION,
+        sessionId,
+        channel: "session",
+        type: "session.entryImage.result",
+        payload: { entryId, index, dataUrl },
+      };
+      ctx.sendNow(sender, frame);
+    } catch (err) {
+      const code = (err as { code?: ErrorCode }).code === "session.not_found" ? "session.not_found" : "session.invalid_cursor";
+      ctx.commandError(ctx.type, code, (err as Error).message);
+    }
+  })();
+}
+
+/** 取数：工具卡（toolCalls 按 id）优先，其次 user/assistant message 条目 images；
+ *  非 dataURL（省略注记）/越界/不存在 = null。纯函数（单源供测试）。 */
+export function originalImageOf(
+  view: { toolCalls: readonly { id: string; images?: readonly string[] }[]; session: { entries: readonly { id: string; images?: readonly string[] }[] } },
+  entryId: string,
+  index: number,
+): string | null {
+  const fromTool = view.toolCalls.find((t) => t.id === entryId)?.images?.[index];
+  const fromEntry = view.session.entries.find((e) => e.id === entryId)?.images?.[index];
+  const url = fromTool ?? fromEntry;
+  return typeof url === "string" && url.startsWith("data:image/") ? url : null;
 }
 
 /** session.delete（删除会话）：回执 = list_changed{deleted} 广播（契约 B §1.4 ack 形态）。 */

@@ -210,13 +210,37 @@ describe("T9 图片下行 WS 集成（工具截图展示）", () => {
       const snapshot = await client.expect("session.snapshot");
       const sid = (snapshot.payload as { snapshot: { sessionId: string } }).snapshot.sessionId;
 
-      // tool.call.result 帧 entry.images（工具卡缩略图数据源）
+      // tool.call.result 帧 entry.images（工具卡缩略图数据源）——图片下行三级管线
+      // 批起：实时路 images 是缩略副本（非原图原样；1×1 PNG 重编码为 JPEG），
+      // 契约 = data:image + ≤ 缩略预算；原图经 session.entryImage 按需拉回（下文）
       const toolResult = await client.expect("tool.call.result");
-      const entry = (toolResult.payload as { entry: { name: string; images?: string[] } }).entry;
+      const entry = (toolResult.payload as { entry: { id: string; name: string; images?: string[] } }).entry;
       expect(entry.name).toBe("browser");
-      expect(entry.images).toEqual([TINY_PNG]);
+      expect(entry.images).toHaveLength(1);
+      expect(entry.images![0]!.startsWith("data:image/")).toBe(true);
+      expect(Buffer.byteLength(entry.images![0]!, "utf8")).toBeLessThan(64 * 1024);
 
       await client.expect("chat.turn.completed");
+
+      // 原图按需拉取（session.entryImage 点对点回执）：落库原图 = TINY_PNG 原样
+      //（实时路缩略化不触碰领域事件/会话库——LLM 面与持久化面不变）
+      {
+        const beforeImg = client.frames.length;
+        client.send({ v: PROTOCOL_VERSION, type: "session.entryImage", sessionId: sid, payload: { entryId: entry.id, index: 0 } });
+        await until(() => client.frames.slice(beforeImg).some((f) => f.type === "session.entryImage.result"), 3000, "原图回执");
+        const r = client.frames.slice(beforeImg).find((f) => f.type === "session.entryImage.result")!;
+        expect(r.payload).toEqual({
+          entryId: entry.id,
+          index: 0,
+          dataUrl: TINY_PNG,
+        });
+        // 越界 index → dataUrl=null（前端维持缩略图）
+        const b2 = client.frames.length;
+        client.send({ v: PROTOCOL_VERSION, type: "session.entryImage", sessionId: sid, payload: { entryId: entry.id, index: 7 } });
+        await until(() => client.frames.slice(b2).some((f) => f.type === "session.entryImage.result"), 3000, "越界回执");
+        const r2 = client.frames.slice(b2).find((f) => f.type === "session.entryImage.result")!;
+        expect(r2.payload.dataUrl).toBeNull();
+      }
 
       // 快照重建（session.subscribe 重推）投影含 images（重启/重连恢复面）
       const before = client.frames.length;
@@ -229,7 +253,8 @@ describe("T9 图片下行 WS 集成（工具截图展示）", () => {
       const refetch = client.frames.slice(before).find((f) => f.type === "session.snapshot")!;
       const snap = (refetch.payload as { snapshot: { entries: { kind: string; name?: string; images?: string[] }[] } }).snapshot;
       const toolEntry = snap.entries.find((e) => e.kind === "tool-call" && e.name === "browser");
-      expect(toolEntry?.images).toEqual([TINY_PNG]);
+      expect(toolEntry?.images).toHaveLength(1);
+      expect(toolEntry?.images![0]!.startsWith("data:image/")).toBe(true);
     } finally {
       await client.close();
       await daemon.shutdown();

@@ -140,6 +140,7 @@ export function displayImagesOfResult(result: {
   return imagesOfContent(result.content);
 }
 
+
 export { IMAGE_MIME_TYPES };
 
 // ── 图片魔数探测（jpg/png/gif/webp/bmp；多渠道生图批 v1 自 ReadTool 上移
