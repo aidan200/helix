@@ -3,24 +3,29 @@
  *
  * 为什么存在：MessageFlow 此前 `state.entries.map` 全量挂载——事故会话 3140 条
  * 全部常驻 DOM（每条 MarkdownMessage 都是 remark 解析树 + DOM 子树），WKWebView
- * 内存随会话长度单调增长。折叠卸载后：远离视口的旧轮次只留一行占位条（DOM
- * 不存在），进入视口缓冲区才重挂载。**纯渲染层**——state.entries 零改动、
- * 协议零改动、LLM 上下文零改动（上下文归 daemon 面，与前端 DOM 存废无关）。
+ * 内存随会话长度单调增长。折叠卸载后：远离视口的旧轮次只留占位（DOM 不存在），
+ * 进入视口缓冲区才重挂载。**纯渲染层**——state.entries 零改动、协议零改动、
+ * LLM 上下文零改动（上下文归 daemon 面，与前端 DOM 存废无关）。
  *
  * 卸载语义（与 `display:none` 的本质区别）：
- * - 折叠态返回单行占位 `<button>`，children 不进 React 树 → 子组件卸载
+ * - 折叠态返回占位 `<button>`，children 不进 React 树 → 子组件卸载
  *   （ImageStrip lightbox / ToolCard 展开态 / Markdown 解析缓存随之释放）。
- * - 展开态记忆高度写入占位 `style.height`——折叠/展开切换时滚动位置不跳
- *   （MessageFlow 的 isPrepend 高度差补偿与贴底吸附依赖 scrollHeight 稳定）。
  *
- * 视口判定：IntersectionObserver rootMargin 上下各一屏缓冲——离屏超过一屏才
- * 折叠，滚回前已预先挂载，用户感知不到重挂载。root = 最近滚动容器（root:null
- * 走浏览器视口，msg-flow 是 overflow 滚动容器——观察自身与滚动容器相交即可，
- * rootMargin 相对视口仍等效，因 msg-flow 占满视口高度）。
+ * 零扰动不变式（2026-12-01 闪烁修复的核心）：占位高度 **必须** 等于该轮展开时的
+ * 实测高度——折叠/展开切换时时间轴总高度不变、视口内容不位移、IO 判定不翻转。
+ * 此前占位取 34px 最小值：中段某轮折叠 → 总高骤减数千 px → 内容上移 → 占位条又
+ * 进入缓冲区 → 展开 → 内容被推下 → 再折叠……在临界点上无限震荡（用户感知为
+ * 「中段闪烁看不清」）。三个配套约束：
+ *   ① 无实测高度时占位用估算（count × 行高），且仅调用方标 initialFold 的远端
+ *      旧轮首帧折叠（大会话首帧不全量挂载）；滚入展开时一次高度校正（用户主动
+ *      滚向旧历史，可接受）。有实测高度后切换零扰动。
+ *   ② 滞回：展开带（进一屏缓冲即展开）与折叠带（离半屏缓冲才折叠）不同——
+ *      临界点单帧抖动不翻转态。
+ *   ③ observer 不依赖 pinned：pinned 翻转（流式开始/结束）只改裁决不重绑，
+ *      避免无关的 IO 回调风暴。
  *
  * 恒展开规则：调用方传 `pinned` 的轮次（最近 N 轮）无视观察结果恒挂载——
- * 会话切换首帧 / 刚发完消息时底部不能是一片占位条。folded 仅由 pinned=false
- * 且 observed=false 共同决定。
+ * 会话切换首帧 / 刚发完消息时底部不能是一片占位条。
  *
  * jsdom 无 IntersectionObserver：降级恒展开（测试环境不折叠；折叠行为测试
  * 注入 mock observer）。
@@ -31,19 +36,27 @@ import { useI18n } from "@/shared/i18n";
 interface TurnFoldProps {
   /** 轮次稳定键（会话内唯一；折叠态 height 记忆的 Map 键） */
   turnKey: string;
-  /** 该轮条目数（占位条文案） */
+  /** 该轮条目数（占位条文案 + 无实测高度时的占位估算） */
   count: number;
   /** 恒展开（最近 N 轮 / 流式中轮次） */
   pinned: boolean;
+  /** 首帧折叠（调用方判定为远端旧轮：无实测高度时首帧不挂载，占位用估算高度） */
+  initialFold: boolean;
   /** 会话 id：切换时清高度记忆（跨会话高度不可比） */
   sessionId: string | null;
   children: ReactNode;
 }
 
-/** 视口外缓冲（上下各一屏）：离屏超此距离才折叠。 */
-const ROOT_MARGIN = "100% 0px 100% 0px";
+/** 展开带（上下各一屏）：滚入此范围即展开（预挂载）。 */
+const EXPAND_MARGIN = "100% 0px 100% 0px";
 
-/** 占位条最小高度（无记忆高度时的缺省——单行）。 */
+/** 折叠带（上下各半屏）：离开此范围才折叠——与 EXPAND_MARGIN 构成滞回带。 */
+const FOLD_MARGIN = "50% 0px 50% 0px";
+
+/** 无实测高度时的占位估算：每条目按此行高估（宁大勿小——占位略高不致命，首帧全挂载才是）。 */
+const ESTIMATED_ENTRY_HEIGHT = 72;
+
+/** 占位条最小高度（估算下限——单行）。 */
 const PLACEHOLDER_MIN_HEIGHT = 34;
 
 /** 展开高度记忆：turnKey → px（模块级——组件卸载后重挂载仍能取回）。按会话分仓。 */
@@ -63,39 +76,35 @@ export function __resetTurnFoldMemory(): void {
   heightMemory.clear();
 }
 
-export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, sessionId, children }: TurnFoldProps) {
+export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initialFold, sessionId, children }: TurnFoldProps) {
   const { t } = useI18n();
   const bodyRef = useRef<HTMLDivElement>(null);
   const placeholderRef = useRef<HTMLButtonElement>(null);
-  // 观察态：undefined = 尚无观察结果。初值策略：有记忆高度 = 之前展开过（用
-  // 户滚上去过）→ 首帧按 pinned 展开；无记忆 = 从未展开的旧轮 → 首帧直接折叠
-  //（否则大会话首帧全量挂载，与折叠前无差；首次滚入展开时高度跳变可接受——
-  // 用户主动滚向旧历史）。jsdom 无 IntersectionObserver 时恒展开（测试环境）。
-  const hasMemory = memoryOf(sessionId).has(turnKey);
-  const [inView, setInView] = useState<boolean | undefined>(() =>
-    pinned || hasMemory || typeof IntersectionObserver === "undefined" ? undefined : false,
-  );
+  const hasIO = typeof IntersectionObserver !== "undefined";
+  // 观察态：undefined = 尚无观察结果（视为展开）。仅 initialFold 的远端旧轮首帧折叠。
+  const [inView, setInView] = useState<boolean | undefined>(() => (initialFold && hasIO ? false : undefined));
   const folded = !pinned && inView === false;
-  // 记忆高度：挂载时读取；卸载（折叠）前写回
+  // 记忆高度：挂载时读取；展开态每次布局后写回。占位高度严格取实测值。
   const remembered = memoryOf(sessionId).get(turnKey);
+  const placeholderHeight = remembered ?? Math.max(count * ESTIMATED_ENTRY_HEIGHT, PLACEHOLDER_MIN_HEIGHT);
 
-  // 观察：折叠态观察占位条，展开态观察容器——两者都在 DOM 中代表该轮的位置；
-  // 态切换时重绑（依赖 folded）。pinned 恒展开无需观察。
+  // 观察：折叠态观察占位条（展开带），展开态观察容器（折叠带）——两带不同构成滞回。
+  // 依赖仅 folded：态切换重绑；pinned 翻转不重绑（只改裁决）。
   useEffect(() => {
-    if (pinned) return;
+    if (!hasIO || pinned) return;
     const el = folded ? placeholderRef.current : bodyRef.current;
-    if (el === null || typeof IntersectionObserver === "undefined") return;
+    if (el === null) return;
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) setInView(e.isIntersecting);
       },
-      { rootMargin: ROOT_MARGIN },
+      { rootMargin: folded ? EXPAND_MARGIN : FOLD_MARGIN },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [pinned, folded]);
+  }, [folded, hasIO, pinned]);
 
-  // 展开态：布局后记录高度（供折叠时占位等高——折叠/展开切换不跳）
+  // 展开态：布局后记录实测高度（供折叠时占位等高——零扰动不变式的数据面）
   useEffect(() => {
     if (folded) return;
     const el = bodyRef.current;
@@ -105,14 +114,14 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, session
   });
 
   if (folded) {
-    const h = remembered ?? PLACEHOLDER_MIN_HEIGHT;
     return (
       <button
         ref={placeholderRef}
         type="button"
         className="turn-fold-placeholder"
         data-turn-key={turnKey}
-        style={{ height: h }}
+        data-estimated={remembered === undefined ? "true" : undefined}
+        style={{ height: placeholderHeight }}
         aria-label={t("chat.fold.expandTurn", { n: count })}
         onClick={() => setInView(true)}
       >

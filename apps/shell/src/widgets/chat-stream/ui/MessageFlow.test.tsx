@@ -1094,4 +1094,57 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     expect(stateRef.current.entries.map((e) => e.id)).toEqual(before);
     expect(stateRef.current.entries.length).toBe(120);
   });
+
+  // ── 2026-12-01 中段闪烁修复：震荡根因 = 占位 34px vs 展开体数千 px 的高度差
+  // 使 IO 判定在临界点翻转。钉住两个不变式：折叠后占位高度 = 展开实测高度
+  //（零扰动），展开带/折叠带 rootMargin 不同（滞回）。
+  it("零扰动：展开态实测高度写入记忆，折叠后占位 style.height 严格等于该值", () => {
+    installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    const r = ui(<MessageFlow />);
+    flush();
+    // u5 展开：mock getBoundingClientRect 给定确定高度（jsdom 缺省为 0，实测写入被跳过）
+    const body = document.querySelector('[data-turn-key="u5"].turn-fold') as HTMLElement;
+    body.getBoundingClientRect = () => ({ height: 1234 }) as DOMRect;
+    // 重渲染 → 布局 effect 重跑 → 实测高度入记忆
+    r.rerender(<I18nProvider><MessageFlow /></I18nProvider>);
+    pred = () => false;
+    flush();
+    const ph = document.querySelector('[data-turn-key="u5"].turn-fold-placeholder') as HTMLElement;
+    expect(ph).toBeTruthy();
+    expect(ph.style.height).toBe("1234px");
+    expect(ph.dataset.estimated).toBeUndefined();
+  });
+
+  it("无实测高度的远端旧轮：占位用估算高度（count × 行高）并标 data-estimated，非 34px 最小值", () => {
+    installIO(() => false);
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    const ph = document.querySelector('[data-turn-key="u0"].turn-fold-placeholder') as HTMLElement;
+    expect(ph.dataset.estimated).toBe("true");
+    // 2 条 × 72px = 144px（> 34px 最小值）
+    expect(ph.style.height).toBe("144px");
+  });
+
+  it("滞回：折叠态观察用展开带（100%），展开态观察用折叠带（50%）——两带不同防临界抖动", () => {
+    const margins: string[] = [];
+    const OrigMock = (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+    installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
+    const Mock = (globalThis as unknown as { IntersectionObserver: new (cb: IntersectionObserverCallback, init?: IntersectionObserverInit) => IntersectionObserver }).IntersectionObserver;
+    (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class extends Mock {
+      constructor(cb: IntersectionObserverCallback, init?: IntersectionObserverInit) {
+        super(cb, init);
+        margins.push(String(init?.rootMargin ?? ""));
+      }
+    };
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    flush(); // u5 展开 → 新建折叠带 observer
+    // 占位条（折叠态）全是展开带 100%；展开容器（折叠带 50%）只给 u5 一个（最近 3 轮 pinned 无 observer）
+    const expandBand = margins.filter((m) => m === "100% 0px 100% 0px").length;
+    const foldBand = margins.filter((m) => m === "50% 0px 50% 0px").length;
+    expect(expandBand).toBe(57);
+    expect(foldBand).toBe(1);
+    (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = OrigMock;
+  });
 });

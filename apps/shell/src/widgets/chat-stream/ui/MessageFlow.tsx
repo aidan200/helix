@@ -378,6 +378,7 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
                   turnKey={g.key}
                   count={g.items.length}
                   pinned={gi >= turnGroups.length - PIN_RECENT_TURNS || state.streaming !== null && gi === turnGroups.length - 1}
+                  initialFold={gi < turnGroups.length - PIN_RECENT_TURNS}
                   sessionId={state.sessionId}
                 >
                   {g.items.map(renderEntry)}
