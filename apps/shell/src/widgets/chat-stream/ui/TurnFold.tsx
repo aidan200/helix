@@ -74,6 +74,29 @@ function memoryOf(sessionId: string | null): Map<string, number> {
 /** 测试钩子：清高度记忆（跨用例隔离）。 */
 export function __resetTurnFoldMemory(): void {
   heightMemory.clear();
+  lastUserScrollAt = 0;
+}
+
+/**
+ * 最近一次用户滚动时刻（模块级，performance.now 时基）。MessageFlow 的 scroll
+ * 处理器写入；TurnFold 的 IO 回调读取。
+ *
+ * 滚动背书不变式（2026-12-02 闪烁修复·第三版）：**态翻转必须有用户滚动背书**——
+ * IO 回调到达时距最近用户滚动超过 SCROLL_BACKING_WINDOW 的，忽略（不翻态）。
+ * 消灭一切几何驱动源：态切换 → 高度变 → 元素位移 → IO 触发 → 但没有用户滚动 →
+ * 忽略 → 态稳定 → 环路断。前两版（占位等高 / scrollTop 补偿）都在修「高度变化
+ * 如何不扰动视口」，但驱动源不止折叠一种（流式追加 / 图片加载 / 贴底吸附都会位移
+ * 元素），逐个修是打地鼠。滚动背书从因果上切断：没有滚动就没有理由翻态。
+ * 真实用户滚动时 IO 回调照常生效，滞回与补偿仍让翻态平滑。
+ */
+let lastUserScrollAt = 0;
+
+/** 滚动背书窗口：IO 回调距最近用户滚动超过此值即忽略（ms）。覆盖滚轮惯性尾段。 */
+const SCROLL_BACKING_WINDOW = 400;
+
+/** MessageFlow scroll 处理器调用：标记用户滚动时刻。 */
+export function markUserScroll(): void {
+  lastUserScrollAt = performance.now();
 }
 
 /**
@@ -113,6 +136,8 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
     if (el === null) return;
     const io = new IntersectionObserver(
       (entries) => {
+        // 滚动背书：无用户滚动的 IO 回调是位移副产物（自身态切换 / 追加 / 吸附），忽略。
+        if (performance.now() - lastUserScrollAt > SCROLL_BACKING_WINDOW) return;
         for (const e of entries) setInView(e.isIntersecting);
       },
       { rootMargin: folded ? EXPAND_MARGIN : FOLD_MARGIN },

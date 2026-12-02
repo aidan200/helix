@@ -27,7 +27,7 @@ vi.mock("@/entities/session/SessionContext", async (importOriginal) => {
 });
 
 import MessageFlow, { type MessageFlowHandle } from "./MessageFlow";
-import { __resetTurnFoldMemory } from "./TurnFold";
+import { __resetTurnFoldMemory, markUserScroll } from "./TurnFold";
 
 function ui(node: React.ReactElement) {
   return render(<I18nProvider>{node}</I18nProvider>);
@@ -996,7 +996,13 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     }
     (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = MockIO;
   };
+  /** 用户滚动背书后触发 IO 回调（真实用户滚动场景：输入事件先于 IO 回调）。 */
   const flush = () => {
+    markUserScroll();
+    flushNoScroll();
+  };
+  /** 无用户滚动背书触发 IO 回调（位移副产物场景：自身态切换 / 追加 / 贴底吸附）。 */
+  const flushNoScroll = () => {
     act(() => {
       for (const io of (globalThis as unknown as { IntersectionObserver: { all: Array<{ cb: IntersectionObserverCallback; els: Set<Element> }> } }).IntersectionObserver.all) {
         if (io.els.size === 0) continue;
@@ -1011,6 +1017,21 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
   });
   afterEach(() => {
     delete (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
+  });
+
+  it("滚动背书：无用户滚动的 IO 回调被忽略——态不翻（几何环路断开点）", () => {
+    installIO((el) => el.classList.contains("turn-fold-placeholder"));
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    ui(<MessageFlow />);
+    // 首帧：旧轮折叠（initialFold）。此刻无用户滚动。
+    expect(document.querySelectorAll(".turn-fold-placeholder").length).toBeGreaterThan(0);
+    const before = document.querySelectorAll(".turn-fold-placeholder").length;
+    // 无背书 IO 回调（谓词说占位条相交 = 应展开）——必须被忽略
+    flushNoScroll();
+    expect(document.querySelectorAll(".turn-fold-placeholder").length).toBe(before);
+    // 用户滚动后同一回调生效
+    flush();
+    expect(document.querySelectorAll(".turn-fold-placeholder").length).toBe(0);
   });
 
   it("阈值以下：不包 TurnFold，条目直渲染（小会话零观察器开销）", () => {

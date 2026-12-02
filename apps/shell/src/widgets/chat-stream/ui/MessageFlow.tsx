@@ -47,7 +47,7 @@ import EngineErrorCard, { TurnErrorGroup } from "./EngineErrorCard";
 import AskCard from "./AskCard";
 import NetworkRetryCard from "./NetworkRetryCard";
 import { ThinkingEntryView, ThinkingLiveView } from "@/shared/ui/ThinkingBlock";
-import TurnFold from "./TurnFold";
+import TurnFold, { markUserScroll } from "./TurnFold";
 
 /**
  * 按轮分组（图片下行三级管线批·折叠卸载面）：user 消息（人说的——非注入
@@ -219,6 +219,15 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
   // 卸载清驻留计时（防泄漏/卸载后 setState）
   useEffect(() => cancelStickDwell, [cancelStickDwell]);
 
+  // 用户滚动意图标记（滚动背书不变式的写入面）：只认输入事件（滚轮 / 触控 / 键盘
+  // 翻页），**不认 onScroll**——程序化滚动（贴底 scrollTop=scrollHeight / 折叠补偿）
+  // 也触发 scroll 事件，若计入背书则几何环路重新成立。
+  const markWheel = useCallback(() => markUserScroll(), []);
+  const markTouch = useCallback(() => markUserScroll(), []);
+  const markKey = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End" || e.key === " ") markUserScroll();
+  }, []);
+
   // 主线 thinking 流式槽位（T10c：键 = 快照习得的主实例 id；局部常量供窄化）
   const mainThinkingStream = state.thinkingStreams[state.mainInstanceId];
 
@@ -358,7 +367,7 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
 
   return (
     <div className="msg-flow-wrap">
-      <main className="msg-flow" ref={flowRef} onScroll={onFlowScroll}>
+      <main className="msg-flow" ref={flowRef} onScroll={onFlowScroll} onWheel={markWheel} onTouchMove={markTouch} onKeyDown={markKey}>
       <div className="flow-inner">
         <div className="session-active">
           <LoadEarlier
