@@ -139,6 +139,8 @@ async function readShot(file: string, mimeType: string): Promise<ShotRead> {
  * 覆写）；重截仍超限或读失败 → undefined（images 缺省只有文本，不炸）。
  * 图片治理批：读回/重截后过 downscaleForContext 管线（1536 长边 +
  * JPEG/WebP q85；关闭/失败 → 原图直通），note 随块返回供 text 注入。
+ * 字节闭环（压缩后仍 >2MB）：阶梯走完仍 oversize → 不发 image 块（返回
+ * oversize 注记供 text），模型可转 bash 调图像工具或重截小窗口。
  */
 interface ScreenshotImageBlock {
   readonly type: "image";
@@ -147,12 +149,17 @@ interface ScreenshotImageBlock {
   readonly note?: string;
 }
 
+type ScreenshotImage =
+  | { readonly kind: "image"; readonly block: ScreenshotImageBlock }
+  | { readonly kind: "oversize"; readonly note: string }
+  | undefined;
+
 async function screenshotImageBlock(
   browser: BrowserPort,
   tabId: string,
   file: string,
   isDownscaleEnabled: boolean,
-): Promise<ScreenshotImageBlock | undefined> {
+): Promise<ScreenshotImage> {
   const first = await readShot(file, "image/png");
   let bytes: Uint8Array | undefined;
   let mimeType: string | undefined;
@@ -171,15 +178,28 @@ async function screenshotImageBlock(
   if (isDownscaleEnabled) {
     const outcome = await downscaleForContext(bytes, mimeType);
     if (outcome !== null) {
+      if (outcome.oversize) {
+        return { kind: "oversize", note: `截图压缩后仍超 2MB（${outcome.note}），未作为附件发送；请缩小窗口/裁剪后重截，或用 bash 调图像工具查看 ${file}` };
+      }
       return {
-        type: "image",
-        data: Buffer.from(outcome.bytes).toString("base64"),
-        mimeType: outcome.mimeType,
-        note: outcome.note,
+        kind: "image",
+        block: {
+          type: "image",
+          data: Buffer.from(outcome.bytes).toString("base64"),
+          mimeType: outcome.mimeType,
+          note: outcome.note,
+        },
       };
     }
   }
-  return { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType };
+  // 管线直通（总闸关/压不动/GIF）：仍守接口 2MB 硬限——原图超限不发
+  if (bytes.byteLength > MAX_IMAGE_BYTES) {
+    return { kind: "oversize", note: `截图 ${file} 超过 2MB 接口上限（${(bytes.byteLength / 1024 / 1024).toFixed(1)}MB），未作为附件发送；请缩小窗口/裁剪后重截` };
+  }
+  return {
+    kind: "image",
+    block: { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType },
+  };
 }
 
 interface BrowserParams {
@@ -263,11 +283,14 @@ export function createBrowserTool(
           const file = requireParam(params, "file");
           const { saved } = await browser.screenshotTab(tabId, file);
           // 图片下行：落盘后读文件回填 image 内容块（超限 jpeg 重截；失败缺省不炸）
-          const image = await screenshotImageBlock(browser, tabId, file, imageDeps?.isDownscaleEnabled?.() ?? true);
-          const text = JSON.stringify({ saved }) + (image?.note === undefined ? "" : `（${image.note}）`);
-          if (image === undefined) return textResult(JSON.stringify({ saved }));
+          const shot = await screenshotImageBlock(browser, tabId, file, imageDeps?.isDownscaleEnabled?.() ?? true);
+          if (shot === undefined || shot.kind === "oversize") {
+            const suffix = shot?.kind === "oversize" ? `（${shot.note}）` : "";
+            return textResult(JSON.stringify({ saved }) + suffix);
+          }
+          const text = JSON.stringify({ saved }) + (shot.block.note === undefined ? "" : `（${shot.block.note}）`);
           return {
-            content: [{ type: "text", text }, image],
+            content: [{ type: "text", text }, shot.block],
             details: undefined,
           };
         }

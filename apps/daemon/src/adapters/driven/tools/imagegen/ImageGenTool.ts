@@ -153,7 +153,9 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
       // 避免重复；text 注记落盘路径 + 压缩事实，模型知道自己看的是压缩版）
       const notes: string[] = [];
       const uiImages: string[] = [];
-      const downscaled = await Promise.all(
+      // content image 块列表：oversize（阶梯走完仍 >2MB）的图不进 content，只留文字注记
+      const contextImages: { data: string; mimeType: string }[] = [];
+      await Promise.all(
         result.images.map(async (image) => {
           const saved =
             deps.persistOriginal === undefined
@@ -164,30 +166,39 @@ export function createImageGenTool(deps: ImageGenToolDeps): AgentHarnessTool<Exe
             const outcome = await downscaleForContext(bytes, image.mimeType);
             if (outcome !== null) {
               uiImages.push(`data:${image.mimeType};base64,${image.data}`);
+              if (outcome.oversize) {
+                notes.push(
+                  (saved !== null ? `原图已存 ${saved}；` : "") +
+                    `模型上下文未附此图（${outcome.note}）——压缩后仍超 2MB 接口上限，用户界面仍显示原图`,
+                );
+                return;
+              }
               notes.push(
                 (saved !== null ? `原图已存 ${saved}；` : "") +
                   `模型上下文为压缩副本（${outcome.note}），用户界面显示原图`,
               );
-              return { data: Buffer.from(outcome.bytes).toString("base64"), mimeType: outcome.mimeType };
+              contextImages.push({ data: Buffer.from(outcome.bytes).toString("base64"), mimeType: outcome.mimeType });
+              return;
             }
           }
           // 管线直通（小图/总闸关/压不动）：content 即原图，不设 uiImages
           if (saved !== null) notes.push(`原图已存 ${saved}`);
-          return image;
+          if (bytes.byteLength <= MAX_IMAGE_BYTES) contextImages.push({ data: image.data, mimeType: image.mimeType });
+          else notes.push(`原图超 2MB 接口上限，模型上下文未附；用户界面仍显示原图`);
         }),
       );
       const ratioNote = aspectRatio === "16:9" || aspectRatio === "9:16"
         ? "（openai 渠道该比例为最接近档近似）"
         : "";
       const text =
-        `已生成 ${downscaled.length} 张图（渠道 ${result.provider} / 模型 ${result.model}` +
+        `已生成 ${result.images.length} 张图（渠道 ${result.provider} / 模型 ${result.model}` +
         `${aspectRatio !== undefined ? ` / 比例 ${aspectRatio}${ratioNote}` : ""}）。` +
         "图片随本工具结果直接展示（用户界面为原图）；需要保存到文件时按用户指定路径写入。" +
         (notes.filter((n) => n !== "").length > 0 ? ` ${notes.filter((n) => n !== "").join("；")}。` : "");
       return {
         content: [
           { type: "text", text },
-          ...downscaled.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
+          ...contextImages.map((image) => ({ type: "image" as const, data: image.data, mimeType: image.mimeType })),
         ],
         details: undefined,
         ...(uiImages.length > 0 ? { uiImages } : {}),

@@ -221,7 +221,7 @@ test("⑩ 旧缝隙场景（≤2MB 但可压）：过管线压缩 + 双面分离
   expect(text).toContain("压缩");
 });
 
-test("⑪ 总闸关 → 不压缩但原图仍落盘（归档与压缩两动作独立）", async () => {
+test("⑪ 总闸关 → 不压缩但原图仍落盘（归档与压缩两动作独立）；>2MB 原图仍守接口硬限不进 content", async () => {
   let called = 0;
   const result = await runTool({
     generate: bigResult,
@@ -232,8 +232,24 @@ test("⑪ 总闸关 → 不压缩但原图仍落盘（归档与压缩两动作�
     },
   }, { prompt: "大图" });
   expect(called).toBe(1); // 落盘不受总闸影响
-  const imgBlock = result.content[1] as { mimeType: string; data: string };
-  expect(imgBlock.mimeType).toBe("image/png");
-  expect(Buffer.from(imgBlock.data, "base64").byteLength).toBeGreaterThan(2 * 1024 * 1024);
-  expect(uiImagesOf(result)).toHaveLength(0); // 未压缩：content 即原图，无需 uiImages
+  // 总闸关 = 不压缩 ≠ 可超接口硬限：>2MB 的 image 块会被 LLM 端点整条拒，
+  // 与 ReadTool 原图直读模式同款守卫——content 只留文字，UI 仍显原图
+  expect(result.content.some((b) => b.type === "image")).toBe(false);
+  expect((result.content[0] as { text: string }).text).toContain("超 2MB");
+  expect(uiImagesOf(result)).toHaveLength(0); // 未压缩：无 uiImages（UI 面走别处）
+});
+
+test("⑫ 总闸关 + ≤2MB 小图 → 原图直通 content（硬限内不受影响）", async () => {
+  const result = await runTool({
+    generate: async (): Promise<ImageGenResult> => ({
+      ...(await bigResult()),
+      images: [{ mimeType: "image/png", data: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+        "base64",
+      ).toString("base64") }],
+    }),
+    isDownscaleEnabled: () => false,
+  }, { prompt: "小图" });
+  const imgBlock = result.content.find((b) => b.type === "image") as { mimeType: string } | undefined;
+  expect(imgBlock?.mimeType).toBe("image/png");
 });

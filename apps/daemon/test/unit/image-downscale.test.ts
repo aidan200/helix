@@ -95,4 +95,38 @@ describe("downscaleForContext 管线", () => {
     expect(meta.height).toBe(1536);
     expect(meta.width).toBeLessThan(900);
   });
+
+  // ── 字节闭环（压缩后仍 >2MB 的阶梯再压）──────────────────────────
+  // 真实触发场景：带 alpha 的噪点图——alpha 通道无损编码主导，降质几乎无效
+  // （实测 1536² alpha 噪点 webp q85 3.7MB → q60 3.3MB，−11%），降尺寸才有效
+  // （→1024 长边 1.3MB，−65%）。fixture 用 2000² 真随机 RGBA（png ≈ 12MB）。
+  async function alphaNoisePng(edge: number): Promise<Uint8Array> {
+    const { randomFillSync } = await import("node:crypto");
+    const sharp = (await import("sharp")).default;
+    const raw = Buffer.alloc(edge * edge * 4);
+    randomFillSync(raw);
+    return new Uint8Array(await sharp(raw, { raw: { width: edge, height: edge, channels: 4 } }).png().toBuffer());
+  }
+
+  it("T7: 压缩产物 >2MB → 阶梯再压（降质 → 降尺寸）直到 ≤2MB，note 含闭环事实", async () => {
+    const src = await alphaNoisePng(2000);
+    const out = await downscaleForContext(src, "image/png");
+    expect(out).not.toBeNull();
+    if (out === null) return;
+    expect(out.oversize).toBe(false);
+    expect(out.bytes.byteLength).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(out.mimeType).toBe("image/webp");
+    const sharp = (await import("sharp")).default;
+    const meta = await sharp(out.bytes).metadata();
+    expect(Math.max(meta.width ?? 0, meta.height ?? 0)).toBeLessThanOrEqual(1536);
+    expect(out.note).toContain("2MB"); // 闭环事实：模型可感知「因超限再压」
+  }, 30_000);
+
+  it("T8: 压缩产物 ≤2MB → 不触发阶梯（oversize=false，note 无闭环字样）", async () => {
+    const out = await downscaleForContext(bigPng, "image/png");
+    expect(out).not.toBeNull();
+    if (out === null) return;
+    expect(out.oversize).toBe(false);
+    expect(out.note).not.toContain("2MB");
+  });
 });

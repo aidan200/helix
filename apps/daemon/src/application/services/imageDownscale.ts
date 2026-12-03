@@ -9,11 +9,15 @@
  * - best-effort：sharp 加载失败 / 解码异常 → null（调用方原图直通 + 上层
  *   WARN 一次），治理绝不挡工具执行（与 kg 韧性批同哲学）
  * - sharp 动态 import（硬依赖已装，动态面只为失败降级路径留口）
+ * - 字节闭环（压缩后仍 >2MB）：按 OVERSIZE_LADDER 阶梯再压（降质 → 降尺寸），
+ *   仍超标 oversize=true 交调用方回纯文本——管线不拒（治理是优化不是门）
  *
  * 实测基准（事故会话真实截图 1918×1079 PNG 1704KB）：1536 JPEG85 =
  * 101KB（17×），28ms。vision 模型按分辨率 tile 计价，1918→1536 宽 tile
  * 数 12→6（token 减半）；base64 缩 17× 直接改善缓存前缀稳定性。
  */
+
+import { MAX_IMAGE_BYTES } from "./images";
 
 /** 降采样产物：新字节 + 目标 mime + 模型可读事实注记。 */
 export interface DownscaleOutcome {
@@ -21,6 +25,12 @@ export interface DownscaleOutcome {
   readonly mimeType: "image/jpeg" | "image/webp";
   /** 中文注记（注入 text 块）：模型可感知降采样事实，需要原图细节可转 bash。 */
   readonly note: string;
+  /**
+   * 字节闭环标记：产物经阶梯再压仍 > MAX_IMAGE_BYTES 时为 true（极端不可压
+   * 形态——如 alpha 噪点图，降质/降尺寸均压不进 2MB）。管线不拒（治理是优化
+   * 不是门），调用方按此标记决定回纯文本（read/imagegen/screenshot 同款）。
+   */
+  readonly oversize: boolean;
 }
 
 /** 触发降采样的长边阈值（主流 vision tile 上限 1024–2048 的安全中值）。 */
@@ -28,6 +38,17 @@ export const DOWNSCALE_MAX_EDGE = 1536;
 
 /** 小图直通阈值：字节 < 200KB 且长边 ≤ 阈值 → 不动（治理收益趋零）。 */
 const SMALL_BYTES = 200 * 1024;
+
+/**
+ * 字节闭环阶梯（压缩后仍 > MAX_IMAGE_BYTES 时按序再压，首个 ≤ 限即停）：
+ * 实测 alpha 噪点 1536² webp：q85 3.7MB → q70 3.4MB（降质 −11%，便宜先试）
+ * → 1024 长边 1.3MB（降尺寸 −65%，像素数减半即字节减半）。JPEG 噪点
+ * 1536² q85 已 ≤1.6MB 基本不触发；alpha 无损编码主导的图只能靠降尺寸。
+ */
+const OVERSIZE_LADDER: readonly { quality: number; edge: number | null }[] = [
+  { quality: 70, edge: null }, // ① 降质一档（同尺寸）
+  { quality: 60, edge: 1024 }, // ② 降尺寸（像素减半）+ 再降一档质
+];
 
 const kb = (n: number): string => `${Math.round(n / 1024)}KB`;
 
@@ -67,19 +88,36 @@ export async function downscaleForContext(
     const target = longEdge <= DOWNSCALE_MAX_EDGE ? null : DOWNSCALE_MAX_EDGE;
     const hasAlpha = meta.hasAlpha === true;
     const pipeline = target === null ? inst : longEdge === width ? inst.resize({ width: target }) : inst.resize({ height: target });
-    const encoded = hasAlpha
-      ? await pipeline.webp({ quality: 85 }).toBuffer()
-      : await pipeline.jpeg({ quality: 85 }).toBuffer();
+    const encode = (p: SharpInstance, quality: number): Promise<Buffer> =>
+      hasAlpha ? p.webp({ quality }).toBuffer() : p.jpeg({ quality }).toBuffer();
+    let encoded = await encode(pipeline, 85);
+    // 字节闭环：产物 > MAX_IMAGE_BYTES → 阶梯再压，首个 ≤ 限即停。
+    // 降尺寸档从原图 inst 重新 resize（不从 1536 产物二次重采样），方向按原图长边。
+    let oversize = false;
+    let ladderApplied = false;
+    if (encoded.byteLength > MAX_IMAGE_BYTES) {
+      for (const step of OVERSIZE_LADDER) {
+        ladderApplied = true;
+        const input = step.edge === null ? pipeline : longEdge === width ? inst.resize({ width: step.edge }) : inst.resize({ height: step.edge });
+        encoded = await encode(input, step.quality);
+        if (encoded.byteLength <= MAX_IMAGE_BYTES) break;
+      }
+      oversize = encoded.byteLength > MAX_IMAGE_BYTES;
+    }
     const outMime = hasAlpha ? ("image/webp" as const) : ("image/jpeg" as const);
     // 元信息回读（真实产出尺寸——缩放比由实读保证而非推算）
     const outMeta = await sharpFactory(new Uint8Array(encoded)).metadata();
+    const loopNote = ladderApplied
+      ? `；首轮超 2MB 已按阶梯再压（现 ${kb(encoded.byteLength)}${oversize ? "，仍超限" : ""}）`
+      : "";
     const note = `已降采样 ${width}x${height} → ${outMeta.width}x${outMeta.height}（${mimeType} ${kb(
       bytes.byteLength,
-    )} → ${outMime.replace("image/", "").toUpperCase()} ${kb(encoded.byteLength)}）`;
+    )} → ${outMime.replace("image/", "").toUpperCase()} ${kb(encoded.byteLength)}）${loopNote}`;
     return {
       bytes: new Uint8Array(encoded),
       mimeType: outMime,
       note,
+      oversize,
     };
   } catch {
     return null; // 解码/编码异常 → 原图直通
