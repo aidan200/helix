@@ -68,6 +68,26 @@ export function base64ByteLength(base64: string): number {
 }
 
 /**
+ * 单张 data URL 形态解码（无数量/尺寸上限）：合法 image/* + base64 结构 →
+ * {mimeType,data}；不合法抛 ImageValidationError。上限归调用面——「原图→压缩」
+ * 入口（冷恢复预热）正因图大才需要压缩，复用上行 2MB 门会把最该压的图
+ * 挡在外面；上行附件路径（parseDataUrlImages）在此之上叠加上限。
+ */
+export function parseDataUrlUnbounded(url: string, label = ""): DecodedImage {
+  const match = url.match(DATA_URL_RE);
+  if (!match || match[1] === undefined || match[2] === undefined) {
+    throw new ImageValidationError(`${label}图片不是合法的 base64 data URL（应为 data:image/…;base64,… 形式）`);
+  }
+  const { 1: mimeType, 2: data } = match;
+  // 结构闸（评审 low #63）：字符集之外还要形态合法——畸形串进 provider 会
+  // 在上行链末端才炸，且 base64ByteLength 的尺寸护栏对畸形串失真。
+  if (!isStructurallyValidBase64(data)) {
+    throw new ImageValidationError(`${label}图片 base64 结构非法（padding 位置/长度不符 base64 规则）`);
+  }
+  return { mimeType, data };
+}
+
+/**
  * 上行校验 + 解码：数量 ≤4、逐张 data URL 合法（image/* + base64）、
  * 单张解码后 ≤2MB——任一不满足抛中文 Error（消息不落盘、引擎不驱动）。
  */
@@ -79,20 +99,7 @@ export function parseDataUrlImages(images: readonly string[]): DecodedImage[] {
   }
   const out: DecodedImage[] = [];
   for (const [index, url] of images.entries()) {
-    const match = url.match(DATA_URL_RE);
-    if (!match || match[1] === undefined || match[2] === undefined) {
-      throw new ImageValidationError(
-        `第 ${index + 1} 张图片不是合法的 base64 data URL（应为 data:image/…;base64,… 形式）`,
-      );
-    }
-    const { 1: mimeType, 2: data } = match;
-    // 结构闸（评审 low #63）：字符集之外还要形态合法——畸形串进 provider 会
-    // 在上行链末端才炸，且 base64ByteLength 的尺寸护栏对畸形串失真。
-    if (!isStructurallyValidBase64(data)) {
-      throw new ImageValidationError(
-        `第 ${index + 1} 张图片 base64 结构非法（padding 位置/长度不符 base64 规则）`,
-      );
-    }
+    const { mimeType, data } = parseDataUrlUnbounded(url, `第 ${index + 1} 张`);
     const bytes = base64ByteLength(data);
     if (bytes > MAX_IMAGE_BYTES) {
       throw new ImageValidationError(

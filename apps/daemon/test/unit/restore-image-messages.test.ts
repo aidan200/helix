@@ -10,6 +10,10 @@ import type { ToolCallRecordData } from "../../src/domain/tools/ToolCallRecord";
  * 图片双面分离批（2026-11-17）连带修订：① display_image 剔出白名单
  * （展示图模型从未见过——重锚不是它的记忆）；② DB images 现存 UI 面
  * 原图——重锚现场过降采样管线再灌模型（保 LLM 压缩意图）。
+ *
+ * 预热治理批（2026-12-02）：③ 预热范围 = 最近 PREWARM_IMAGE_LIMIT 张而非全部
+ * （阻塞 doLoad 的首屏成本）；④ >2MB 原图进预热（上行上限门不复用于压缩
+ * 入口）；⑤ 范围外大图仍被重锚保底分支拒绝——见文件尾 ⑫⑬⑭。
  */
 
 const record = (id: string, toolName: string, images?: readonly string[]): ToolCallRecordData => ({
@@ -138,5 +142,66 @@ describe("restoreImageMessages（冷恢复重锚）", () => {
     const smallUrl = `data:image/png;base64,${small.toString("base64")}`;
     const out = await restoreImageMessages([record("02", "generate_image", [smallUrl])], 3, "main-agent");
     expect(imageCount(out)).toBe(1);
+  });
+});
+
+describe("prewarmRestoreImages（预热范围 / 并发 / 尺寸门）", () => {
+  const noisePng = async (w: number, h: number): Promise<Buffer> => {
+    const sharp = (await import("sharp")).default;
+    const { randomBytes } = await import("node:crypto");
+    return Buffer.from(
+      await sharp(randomBytes(w * h * 3), { raw: { width: w, height: h, channels: 3 } }).png().toBuffer(),
+    );
+  };
+
+  test("⑫ 预热范围 = 最近 PREWARM_IMAGE_LIMIT 张（endedAt 倒序），更旧的不预热", async () => {
+    const { PREWARM_IMAGE_LIMIT } = await import("../../src/adapters/driven/pi-engine/mappers/restoreImageMessages");
+    // 造 LIMIT+5 条 generate_image 记录，各 1 张互异合法 data URL（1×1 PNG 色相区分——
+    // 去重按原 URL，互异才能逐张计）
+    const sharp = (await import("sharp")).default;
+    const calls: ToolCallRecordData[] = [];
+    for (let i = 0; i < PREWARM_IMAGE_LIMIT + 5; i++) {
+      const id = String(i).padStart(2, "0");
+      const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: { r: i * 10, g: 0, b: 0 } } }).png().toBuffer();
+      calls.push(record(id, "generate_image", [`data:image/png;base64,${png.toString("base64")}`]));
+    }
+    const cache = await prewarmRestoreImages(calls);
+    expect(cache.size).toBe(PREWARM_IMAGE_LIMIT);
+    // 最近 LIMIT 张在缓存里（id 05..），最旧 5 张（00..04）不在
+    const urlsOf = (id: string) => calls.find((c) => c.id === id)!.images![0]!;
+    expect(cache.has(urlsOf("00"))).toBe(false);
+    expect(cache.has(urlsOf("04"))).toBe(false);
+    expect(cache.has(urlsOf("05"))).toBe(true);
+    expect(cache.has(urlsOf(String(PREWARM_IMAGE_LIMIT + 4).padStart(2, "0")))).toBe(true);
+  });
+
+  test("⑬ >2MB 原图进预热（上行上限门不复用于压缩入口），压缩后重锚可见", async () => {
+    const hugeUrl = `data:image/png;base64,${(await noisePng(2000, 2000)).toString("base64")}`;
+    const { base64ByteLength, MAX_IMAGE_BYTES } = await import("../../src/application/services/images");
+    expect(base64ByteLength(hugeUrl.split(",")[1]!)).toBeGreaterThan(MAX_IMAGE_BYTES); // 前提：确实 >2MB
+    const calls = [record("01", "generate_image", [hugeUrl])];
+    const cache = await prewarmRestoreImages(calls);
+    expect(cache.size).toBe(1); // 旧实现：parseDataUrlImages 抛错 → 跳过 → 0
+    const cached = cache.get(hugeUrl)!;
+    expect(base64ByteLength(cached.data)).toBeLessThanOrEqual(MAX_IMAGE_BYTES); // 已压缩到上限内
+    const out = await restoreImageMessages(calls, 3, "main-agent", 0, cache);
+    expect(imageCount(out)).toBe(1); // 旧实现：缓存缺席 + >2MB 保底跳过 → 0
+  });
+
+  test("⑭ 预热后缓存缺席的 >2MB 原图仍被重锚保底分支拒绝（预热范围外的大图不直灌）", async () => {
+    const { PREWARM_IMAGE_LIMIT } = await import("../../src/adapters/driven/pi-engine/mappers/restoreImageMessages");
+    const hugeUrl = `data:image/png;base64,${(await noisePng(2000, 2000)).toString("base64")}`;
+    // 最旧一条是大图（在预热范围外），其余 LIMIT 条小图占满预热配额
+    const calls: ToolCallRecordData[] = [record("00", "generate_image", [hugeUrl])];
+    const sharp = (await import("sharp")).default;
+    for (let i = 1; i <= PREWARM_IMAGE_LIMIT; i++) {
+      const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: { r: 0, g: i, b: 0 } } }).png().toBuffer();
+      calls.push(record(String(i).padStart(2, "0"), "generate_image", [`data:image/png;base64,${png.toString("base64")}`]));
+    }
+    const cache = await prewarmRestoreImages(calls);
+    expect(cache.has(hugeUrl)).toBe(false); // 范围外 → 未预热
+    const out = await restoreImageMessages(calls, PREWARM_IMAGE_LIMIT + 1, "main-agent", 0, cache);
+    expect(cache.size).toBe(PREWARM_IMAGE_LIMIT); // 其余全部命中
+    expect(imageCount(out)).toBe(PREWARM_IMAGE_LIMIT); // 大图被保底分支拒绝，不多不少
   });
 });

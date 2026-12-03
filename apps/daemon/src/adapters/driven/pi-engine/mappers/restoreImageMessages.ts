@@ -1,31 +1,53 @@
 import type { UserMessage } from "@earendil-works/pi-ai";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { MAX_IMAGE_BYTES, base64ByteLength, parseDataUrlImages } from "../../../../application/services/images";
+import { MAX_IMAGE_BYTES, base64ByteLength, parseDataUrlUnbounded } from "../../../../application/services/images";
 import { downscaleForContext } from "../../../../application/services/imageDownscale";
+import { IMAGE_RESTORE_COUNT_LIMIT } from "../../../../application/services/imageConfig";
+import type { ToolCallRecordData } from "../../../../domain/tools/ToolCallRecord";
 
-/** 恢复路径候选图预热（doLoad async 上下文调；cache 键 = 原 data URL）。 */
+/**
+ * 预热张数上限 = 配置域上限（IMAGE_RESTORE_COUNT_LIMIT）：restoreImageCount 运行期
+ * 可调（设置页 0..上限），会话打开后调大不应等到下次冷恢复才有缓存——预热覆盖
+ * 上限内全部候选，超出部分按 endedAt 倒序丢弃（最旧的先丢，与重锚取「最近 K 张」
+ * 同口径）。张序判据与 restoreImageMessages 同源（endedAt 降序 + 行序稳定）。
+ */
+export const PREWARM_IMAGE_LIMIT = IMAGE_RESTORE_COUNT_LIMIT;
+
+/**
+ * 恢复路径候选图预热（doLoad async 上下文调；cache 键 = 原 data URL）。
+ * 范围 = 最近 PREWARM_IMAGE_LIMIT 张（非全部——重锚只消费最近 K 张，预热全部
+ * 是冷恢复首屏的纯阻塞成本）；并发降采样（sharp 内部线程池，串行 await 曾实测
+ * 55 张 ≈10s）；解码走 parseDataUrlUnbounded——原图尺寸不设门（>2MB 正是
+ * 最需要压缩的，上行上限在此倒置），压缩后仍 >MAX_IMAGE_BYTES 的由重锚保底
+ * 分支拒绝（缓存不收录 = 重锚看不见，语义与原图直灌时一致）。
+ */
 export async function prewarmRestoreImages(
   toolCalls: readonly ToolCallRecordData[],
 ): Promise<Map<string, { mimeType: string; data: string }>> {
   const cache = new Map<string, { mimeType: string; data: string }>();
-  const urls = new Set<string>();
-  for (const record of toolCalls) {
-    if (!RESTORE_IMAGE_TOOL_NAMES.includes(record.toolName)) continue;
-    for (const url of record.images ?? []) urls.add(url);
-  }
-  for (const url of urls) {
-    const decoded = decodeOne(url);
-    if (decoded === undefined) continue;
-    const outcome = await downscaleForContext(
-      new Uint8Array(Buffer.from(decoded.data, "base64")),
-      decoded.mimeType,
-    );
-    if (outcome === null) cache.set(url, decoded); // 管线直通（小图）原样
-    else cache.set(url, { mimeType: outcome.mimeType, data: Buffer.from(outcome.bytes).toString("base64") });
+  const mainId = mainInstanceOf(toolCalls);
+  // 最近 PREWARM_IMAGE_LIMIT 张（按 endedAt 倒序，行序稳定）——与重锚选张同序
+  const recent = pickRecentImages(toolCalls, mainId, PREWARM_IMAGE_LIMIT);
+  const downscaled = await Promise.all(
+    recent.map(async (url) => {
+      const decoded = decodeOne(url);
+      if (decoded === undefined) return undefined;
+      const outcome = await downscaleForContext(
+        new Uint8Array(Buffer.from(decoded.data, "base64")),
+        decoded.mimeType,
+      );
+      if (outcome === null) return { url, value: decoded }; // 管线直通（小图）原样
+      return {
+        url,
+        value: { mimeType: outcome.mimeType, data: Buffer.from(outcome.bytes).toString("base64") },
+      };
+    }),
+  );
+  for (const item of downscaled) {
+    if (item !== undefined) cache.set(item.url, item.value);
   }
   return cache;
 }
-import type { ToolCallRecordData } from "../../../../domain/tools/ToolCallRecord";
 
 /**
  * 冷恢复图片重锚（图片上下文生命周期治理批；图片双面分离批连带修订）。
@@ -57,21 +79,64 @@ interface RestoreImage {
   readonly endedAt: string | undefined;
 }
 
-/** 单张 data URL 解码（坏 URL 跳过——parseDataUrlImages 是整批抛错，逐张隔离）。 */
+/** 单张 data URL 解码（坏 URL 跳过——整批抛错，逐张隔离）；无尺寸门（见 prewarm 注）。 */
 function decodeOne(url: string): { mimeType: string; data: string } | undefined {
   try {
-    return parseDataUrlImages([url])[0];
+    return parseDataUrlUnbounded(url);
   } catch {
     return undefined;
   }
 }
 
-/** 记录合格判定：completed + 生成类 + 主实例归属 + 带图。 */
-function isEligible(record: ToolCallRecordData, mainInstanceId: string): boolean {
+/** 记录合格判定：completed + 生成类 + 主实例归属（undefined = 不限定）+ 带图。 */
+function isEligible(record: ToolCallRecordData, mainInstanceId: string | undefined): boolean {
   if (record.status !== "completed") return false;
   if (!RESTORE_IMAGE_TOOL_NAMES.includes(record.toolName)) return false;
-  if (record.instanceId !== undefined && record.instanceId !== mainInstanceId) return false;
+  if (mainInstanceId !== undefined && record.instanceId !== undefined && record.instanceId !== mainInstanceId) return false;
   return (record.images?.length ?? 0) > 0;
+}
+
+/** 主实例 id 推断（快照 mainInstanceId 缺席时的预热门控判据）：带 instanceId 的
+ *  记录里取最新一条的 instanceId；全部缺席 → undefined（isEligible 不过滤）。 */
+function mainInstanceOf(toolCalls: readonly ToolCallRecordData[]): string | undefined {
+  for (let i = toolCalls.length - 1; i >= 0; i--) {
+    const id = toolCalls[i]?.instanceId;
+    if (id !== undefined) return id;
+  }
+  return undefined;
+}
+
+/**
+ * 最近 limit 张合格图（去重；endedAt 降序 + 行序稳定，与 restoreImageMessages 选张
+ * 同序）。预热与重锚共用此序，保证「预热覆盖 = 重锚候选前缀」。
+ */
+function pickRecentImages(
+  toolCalls: readonly ToolCallRecordData[],
+  mainInstanceId: string | undefined,
+  limit: number,
+): string[] {
+  if (limit <= 0) return [];
+  const stamped = toolCalls
+       .map((record, index) => ({ record, index }))
+    .filter(({ record }) => isEligible(record, mainInstanceId))
+    .sort((a, b) => {
+      const ta = a.record.endedAt === undefined ? -Infinity : Date.parse(a.record.endedAt);
+      const tb = b.record.endedAt === undefined ? -Infinity : Date.parse(b.record.endedAt);
+      const va = Number.isFinite(ta) ? ta : -Infinity;
+      const vb = Number.isFinite(tb) ? tb : -Infinity;
+      return vb - va || a.index - b.index;
+    });
+  const picked: string[] = [];
+  const seen = new Set<string>();
+  for (const { record } of stamped) {
+    for (const url of record.images ?? []) {
+      if (seen.has(url)) continue;
+      seen.add(url);
+      picked.push(url);
+      if (picked.length >= limit) return picked;
+    }
+  }
+  return picked;
 }
 
 /**
