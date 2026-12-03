@@ -1136,7 +1136,7 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
   // ── 2026-12-01 中段闪烁修复：震荡根因 = 占位 34px vs 展开体数千 px 的高度差
   // 使 IO 判定在临界点翻转。钉住两个不变式：折叠后占位高度 = 展开实测高度
   //（零扰动），展开带/折叠带 rootMargin 不同（滞回）。
-  it("占位恒一行 34px（不随实测高度撑成空框）：有实测高度的轮折叠后仍是 34px，文字即时可见", () => {
+  it("占位复用加载骨架（不设 height、不算）：有实测高度的轮折叠后仍是骨架，角标条数可见", () => {
     installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
     stateRef.current = play([welcome, snapshotWith(manyTurns())]);
     const r = ui(<MessageFlow />);
@@ -1148,20 +1148,22 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     flush();
     const ph = document.querySelector('[data-turn-key="u5"].turn-fold-placeholder') as HTMLElement;
     expect(ph).toBeTruthy();
-    // 占位一行（高度差由 TurnFold layoutEffect 的 scrollTop 补偿吸收，不靠占位等高）
-    expect(ph.style.height).toBe("34px");
+    // 不算高度：无内联 height（高度差由 scrollTop 补偿吸收）
+    expect(ph.style.height).toBe("");
     expect(ph.dataset.measured).toBe("true");
-    // 文字同步渲染（无「等加载」态）
+    // 骨架行复用 .hist-loading/.skel（与首屏/分页加载同视觉）
+    expect(ph.querySelectorAll(".hist-loading .skel").length).toBe(3);
     expect(ph.textContent).toContain("条");
   });
 
-  it("无实测高度的远端旧轮：占位同样 34px 一行，不标 data-measured，文字同步可见", () => {
+  it("无实测高度的远端旧轮：占位同样是骨架，不标 data-measured，角标同步可见", () => {
     installIO(() => false);
     stateRef.current = play([welcome, snapshotWith(manyTurns())]);
     ui(<MessageFlow />);
     const ph = document.querySelector('[data-turn-key="u0"].turn-fold-placeholder') as HTMLElement;
     expect(ph.dataset.measured).toBeUndefined();
-    expect(ph.style.height).toBe("34px");
+    expect(ph.style.height).toBe("");
+    expect(ph.querySelectorAll(".hist-loading .skel").length).toBe(3);
     expect(ph.textContent).toContain("条");
   });
 

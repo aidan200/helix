@@ -11,9 +11,10 @@
  * - 折叠态返回占位 `<button>`，children 不进 React 树 → 子组件卸载
  *   （ImageStrip lightbox / ToolCard 展开态 / Markdown 解析缓存随之释放）。
  *
- * 视口不位移不变式（2026-12-01 四轮闪烁修复的终态）：折叠占位是**一行**
- * （34px，文案「第 N 轮 · M 条」），折叠/展开的高度差 Δ 由本组件 layoutEffect
- * 的 scrollTop 补偿吸收——该轮在视口上方则 scrollTop += Δ，视口内容零位移。
+ * 视口不位移不变式（2026-12-01 四轮闪烁修复的终态）：折叠占位复用首屏/分页
+ * 加载骨架（.hist-loading，固定 ~56px，不算高度），折叠/展开的高度差 Δ 由本组件
+ * layoutEffect 的 scrollTop 补偿吸收——该轮在视口上方则 scrollTop += Δ，视口内容
+ * 零位移。「内容尚未就位」与加载态同一视觉语言。
  * 此前两版错误：①占位取 34px 但无补偿 → 中段折叠总高骤减 → 视口跳 → 环路震荡；
  * ②占位等高于展开实测（count × 72 → 1944px 空框）→ 折叠后是一大段虚线空白，
  * 用户感知「内容消失成空洞、等滚到顶才看到文字」。两个配套约束：
@@ -55,7 +56,6 @@ const FOLD_MARGIN = "50% 0px 50% 0px";
 
 
 /** 占位条最小高度（估算下限——单行）。 */
-const PLACEHOLDER_HEIGHT = 34;
 
 /** 展开高度记忆：turnKey → px（模块级——组件卸载后重挂载仍能取回）。按会话分仓。 */
 const heightMemory = new Map<string, Map<string, number>>();
@@ -144,7 +144,6 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
     }
   }, [folded]);  // 记忆高度：挂载时读取；展开态每次布局后写回。占位高度严格取实测值。
   const remembered = memoryOf(sessionId).get(turnKey);
-  const placeholderHeight = PLACEHOLDER_HEIGHT;
 
   // 观察：折叠态观察占位条（展开带），展开态观察容器（折叠带）——两带不同构成滞回。
   // 依赖仅 folded：态切换重绑；pinned 翻转不重绑（只改裁决）。
@@ -211,6 +210,9 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
   });
 
   if (folded) {
+    // 占位复用首屏/分页加载骨架（.hist-loading 三行 .skel）——「内容尚未就位」
+    // 与加载态同一视觉语言；天然固定高度（~56px），不算。保留可点击展开 +
+    // 角标条数（用户需要知道折叠了多少）。
     return (
       <button
         ref={placeholderRef}
@@ -218,12 +220,15 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
         className="turn-fold-placeholder"
         data-turn-key={turnKey}
         data-measured={remembered !== undefined ? "true" : undefined}
-        style={{ height: placeholderHeight }}
         aria-label={t("chat.fold.expandTurn", { n: count })}
         onClick={() => setInView(true)}
       >
-        <span className="glyph">⌄</span>
-        <span className="tf-text">{t("chat.fold.collapsedTurn", { n: count })}</span>
+        <div className="hist-loading" aria-hidden="true">
+          <div className="skel" style={{ width: "40%" }} />
+          <div className="skel" style={{ width: "68%" }} />
+          <div className="skel" style={{ width: "52%" }} />
+        </div>
+        <span className="tf-count">{t("chat.fold.collapsedTurn", { n: count })}</span>
       </button>
     );
   }
