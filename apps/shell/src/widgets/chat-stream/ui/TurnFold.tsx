@@ -11,21 +11,19 @@
  * - 折叠态返回占位 `<button>`，children 不进 React 树 → 子组件卸载
  *   （ImageStrip lightbox / ToolCard 展开态 / Markdown 解析缓存随之释放）。
  *
- * 零扰动不变式（2026-12-01 闪烁修复的核心）：占位高度 **必须** 等于该轮展开时的
- * 实测高度——折叠/展开切换时时间轴总高度不变、视口内容不位移、IO 判定不翻转。
- * 此前占位取 34px 最小值：中段某轮折叠 → 总高骤减数千 px → 内容上移 → 占位条又
- * 进入缓冲区 → 展开 → 内容被推下 → 再折叠……在临界点上无限震荡（用户感知为
- * 「中段闪烁看不清」）。三个配套约束：
- *   ① 无实测高度时占位用估算（count × 行高），且仅调用方标 initialFold 的远端
- *      旧轮首帧折叠（大会话首帧不全量挂载）；滚入展开时一次高度校正（用户主动
- *      滚向旧历史，可接受）。有实测高度后切换零扰动。
- *   ② 滞回：展开带（进一屏缓冲即展开）与折叠带（离半屏缓冲才折叠）不同——
+ * 视口不位移不变式（2026-12-01 四轮闪烁修复的终态）：折叠占位是**一行**
+ * （34px，文案「第 N 轮 · M 条」），折叠/展开的高度差 Δ 由本组件 layoutEffect
+ * 的 scrollTop 补偿吸收——该轮在视口上方则 scrollTop += Δ，视口内容零位移。
+ * 此前两版错误：①占位取 34px 但无补偿 → 中段折叠总高骤减 → 视口跳 → 环路震荡；
+ * ②占位等高于展开实测（count × 72 → 1944px 空框）→ 折叠后是一大段虚线空白，
+ * 用户感知「内容消失成空洞、等滚到顶才看到文字」。两个配套约束：
+ *   ① 滞回：展开带（进一屏缓冲即展开）与折叠带（离半屏缓冲才折叠）不同——
  *      临界点单帧抖动不翻转态。
+ *   ② 翻态时序滞回（模块级）：任何轮翻态后 600ms 内所有 IO 回调一律忽略——
+ *      触控板惯性尾段 wheel 持续派发让「滚动背书」失效，环路靠位移自驱动；
+ *      硬限翻态频率 ≤1.67/s 后不可能表现为连续闪。
  *   ③ observer 不依赖 pinned：pinned 翻转（流式开始/结束）只改裁决不重绑，
- *      避免无关的 IO 回调风暴。
- *
- * 恒展开规则：调用方传 `pinned` 的轮次（最近 N 轮）无视观察结果恒挂载——
- * 会话切换首帧 / 刚发完消息时底部不能是一片占位条。
+ *      且 pinned 时 inView 同步为 true（回落 !pinned 后不凭陈旧 false 折叠）。
  *
  * jsdom 无 IntersectionObserver：降级恒展开（测试环境不折叠；折叠行为测试
  * 注入 mock observer）。
@@ -54,10 +52,10 @@ const EXPAND_MARGIN = "100% 0px 100% 0px";
 const FOLD_MARGIN = "50% 0px 50% 0px";
 
 /** 无实测高度时的占位估算：每条目按此行高估（宁大勿小——占位略高不致命，首帧全挂载才是）。 */
-const ESTIMATED_ENTRY_HEIGHT = 72;
+
 
 /** 占位条最小高度（估算下限——单行）。 */
-const PLACEHOLDER_MIN_HEIGHT = 34;
+const PLACEHOLDER_HEIGHT = 34;
 
 /** 展开高度记忆：turnKey → px（模块级——组件卸载后重挂载仍能取回）。按会话分仓。 */
 const heightMemory = new Map<string, Map<string, number>>();
@@ -146,7 +144,7 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
     }
   }, [folded]);  // 记忆高度：挂载时读取；展开态每次布局后写回。占位高度严格取实测值。
   const remembered = memoryOf(sessionId).get(turnKey);
-  const placeholderHeight = remembered ?? Math.max(count * ESTIMATED_ENTRY_HEIGHT, PLACEHOLDER_MIN_HEIGHT);
+  const placeholderHeight = PLACEHOLDER_HEIGHT;
 
   // 观察：折叠态观察占位条（展开带），展开态观察容器（折叠带）——两带不同构成滞回。
   // 依赖仅 folded：态切换重绑；pinned 翻转不重绑（只改裁决）。
@@ -219,7 +217,7 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
         type="button"
         className="turn-fold-placeholder"
         data-turn-key={turnKey}
-        data-estimated={remembered === undefined ? "true" : undefined}
+        data-measured={remembered !== undefined ? "true" : undefined}
         style={{ height: placeholderHeight }}
         aria-label={t("chat.fold.expandTurn", { n: count })}
         onClick={() => setInView(true)}
