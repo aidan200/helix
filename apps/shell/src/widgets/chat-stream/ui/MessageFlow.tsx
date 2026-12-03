@@ -47,33 +47,6 @@ import EngineErrorCard, { TurnErrorGroup } from "./EngineErrorCard";
 import AskCard from "./AskCard";
 import NetworkRetryCard from "./NetworkRetryCard";
 import { ThinkingEntryView, ThinkingLiveView } from "@/shared/ui/ThinkingBlock";
-import TurnFold, { markUserScroll } from "./TurnFold";
-
-/**
- * 按轮分组（图片下行三级管线批·折叠卸载面）：user 消息（人说的——非注入
- * 细条/定向 steer）开启新轮；其余条目归当前轮。无 turnId 的旧条目/SubAgent
- * 条目按位置归组，不依赖 turnId 字段（缺省兼容）。返回 [turnKey, entries[]]
- * 序列——turnKey 取组首条 id（稳定、会话内唯一、分页前插不变）。
- */
-function groupByTurns(entries: readonly EntryDto[]): Array<{ key: string; items: EntryDto[] }> {
-  const groups: Array<{ key: string; items: EntryDto[] }> = [];
-  for (const e of entries) {
-    const startsTurn =
-      e.kind === "message" &&
-      e.role === "user" &&
-      e.source !== "closure" &&
-      e.source !== "progress" &&
-      !(e.steerState !== undefined && e.instanceId !== undefined);
-    if (startsTurn || groups.length === 0) groups.push({ key: e.id, items: [] });
-    groups[groups.length - 1]!.items.push(e);
-  }
-  return groups;
-}
-
-/** 条目数达此值才启用折叠卸载（小会话零开销、零观察器）。 */
-const FOLD_THRESHOLD = 120;
-/** 恒展开的最近轮数（底部不能是一片占位条）。 */
-const PIN_RECENT_TURNS = 3;
 
 function EntryView({
   entry,
@@ -221,15 +194,6 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
   // 卸载清驻留计时（防泄漏/卸载后 setState）
   useEffect(() => cancelStickDwell, [cancelStickDwell]);
 
-  // 用户滚动意图标记（滚动背书不变式的写入面）：只认输入事件（滚轮 / 触控 / 键盘
-  // 翻页），**不认 onScroll**——程序化滚动（贴底 scrollTop=scrollHeight / 折叠补偿）
-  // 也触发 scroll 事件，若计入背书则几何环路重新成立。
-  const markWheel = useCallback(() => markUserScroll(), []);
-  const markTouch = useCallback(() => markUserScroll(), []);
-  const markKey = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End" || e.key === " ") markUserScroll();
-  }, []);
-
   // 主线 thinking 流式槽位（T10c：键 = 快照习得的主实例 id；局部常量供窄化）
   const mainThinkingStream = state.thinkingStreams[state.mainInstanceId];
 
@@ -363,11 +327,8 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
     <SubAgentCard key={card.instanceId} card={card} onOpenDrawer={onOpenInstance} />
   );
 
-  // ── 折叠卸载（图片下行三级管线批）：条目达阈值时按轮包 TurnFold，远离视口
-  // 的旧轮卸载为占位条（DOM/子组件状态释放）；entries 数据零改动。最近 N 轮
-  // + 流式中的尾轮恒展开。byAnchor 卡片随锚 entry 同组挂载（卡在轮内原位）。
-  const foldEnabled = state.entries.length >= FOLD_THRESHOLD;
-  const turnGroups = useMemo(() => (foldEnabled ? groupByTurns(state.entries) : null), [foldEnabled, state.entries]);
+  // 条目渲染：entry-anchor 包裹（display:contents，CSS 零影响）是前插补偿的锚
+  // （按原首条 offsetTop 锚定视口，与骨架/流式追加无关）；byAnchor 卡片随锚 entry 原位挂载。
   const renderEntry = (entry: EntryDto) => (
     <div key={entry.id} className="entry-anchor" data-entry-id={entry.id}>
       {entry.kind === "error" ? (
@@ -381,7 +342,7 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
 
   return (
     <div className="msg-flow-wrap">
-      <main className="msg-flow" ref={flowRef} onScroll={onFlowScroll} onWheel={markWheel} onTouchMove={markTouch} onKeyDown={markKey}>
+      <main className="msg-flow" ref={flowRef} onScroll={onFlowScroll}>
       <div className="flow-inner">
         <div className="session-active">
           <LoadEarlier
@@ -393,22 +354,7 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
             onLoad={loadEarlierHistory}
           />
           {headCards.map(renderCard)}
-          {turnGroups === null
-            ? state.entries.map(renderEntry)
-            : turnGroups.map((g, gi) => (
-                <TurnFold
-                  key={g.key}
-                  turnKey={g.key}
-                  count={g.items.length}
-                  pinned={gi >= turnGroups.length - PIN_RECENT_TURNS || state.streaming !== null && gi === turnGroups.length - 1}
-                  // 首帧折叠只对会话首次加载的远端轮生效；翻页前插的轮是用户要看的，
-                  // 初值展开由观察决定（首帧在视口附近 → 展开；滚离后自然折叠）
-                  initialFold={!state.history.paged && gi < turnGroups.length - PIN_RECENT_TURNS}
-                  sessionId={state.sessionId}
-                >
-                  {g.items.map(renderEntry)}
-                </TurnFold>
-              ))}
+          {state.entries.map(renderEntry)}
           {mainThinkingStream !== undefined && (
             <ThinkingLiveView text={mainThinkingStream} />
           )}

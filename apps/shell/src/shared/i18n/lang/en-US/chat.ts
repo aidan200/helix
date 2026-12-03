@@ -295,10 +295,6 @@ export const chat = {
       loadEarlier: "Load earlier messages",
       loadedCount: "{n} / {m} loaded",
     },
-    fold: {
-      collapsedTurn: "Collapsed turn · {n} entries (scroll or click to expand)",
-      expandTurn: "Expand this turn ({n} entries)",
-    },
     draftEmpty: {
       hint: "Draft session · a session is created on first message",
     },

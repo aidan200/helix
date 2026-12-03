@@ -302,10 +302,6 @@ export const chat = {
       loadEarlier: "加载更早的消息",
       loadedCount: "已载 {n} / {m}",
     },
-    fold: {
-      collapsedTurn: "已折叠的一轮 · {n} 条（滚动或点击展开）",
-      expandTurn: "展开这一轮（{n} 条）",
-    },
     draftEmpty: {
       hint: "草稿会话 · 发送第一条消息后将创建会话",
     },
