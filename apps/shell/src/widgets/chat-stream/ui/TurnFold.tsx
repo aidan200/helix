@@ -35,7 +35,7 @@ import { useI18n } from "@/shared/i18n";
 interface TurnFoldProps {
   /** 轮次稳定键（会话内唯一；折叠态 height 记忆的 Map 键） */
   turnKey: string;
-  /** 该轮条目数（占位条文案 + 无实测高度时的占位估算） */
+  /** 该轮条目数（占位条文案） */
   count: number;
   /** 恒展开（最近 N 轮 / 流式中轮次） */
   pinned: boolean;
@@ -51,11 +51,6 @@ const EXPAND_MARGIN = "100% 0px 100% 0px";
 
 /** 折叠带（上下各半屏）：离开此范围才折叠——与 EXPAND_MARGIN 构成滞回带。 */
 const FOLD_MARGIN = "50% 0px 50% 0px";
-
-/** 无实测高度时的占位估算：每条目按此行高估（宁大勿小——占位略高不致命，首帧全挂载才是）。 */
-
-
-/** 占位条最小高度（估算下限——单行）。 */
 
 /** 展开高度记忆：turnKey → px（模块级——组件卸载后重挂载仍能取回）。按会话分仓。 */
 const heightMemory = new Map<string, Map<string, number>>();
