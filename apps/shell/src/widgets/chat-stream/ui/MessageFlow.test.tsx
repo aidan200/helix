@@ -125,9 +125,9 @@ describe("MessageFlow SubAgent 卡片时间轴内联（T5.5）", () => {
   const play = (events: EventEnvelope[]): SessionState =>
     events.reduce((s, e) => sessionReducer(s, { type: "event", event: e }), createInitialSessionState());
 
-  /** .session-active 内目标元素的文档序（entries 与卡片交织断言） */
+  /** 文档序比较（entries 与卡片交织断言）：compareDocumentPosition 跨包裹层 */
   const orderOf = (el: Element): number => {
-    const kids = Array.from(document.querySelector(".session-active")!.children);
+    const kids = Array.from(document.querySelectorAll(".session-active .msg, .session-active .sa-card"));
     return kids.findIndex((k) => k === el || k.contains(el));
   };
   const entryEl = (id: string) => screen.getByText(`text-${id}`).closest(".msg")!;
@@ -375,8 +375,19 @@ describe("MessageFlow 滚动语义（H-2 热修）", () => {
     flowEl().scrollTop = 0;
     setScrollHeight(1300);
     stateRef.current = stateWith("sA", ["m0", "m1", "m2", "m3"]);
+    // 前插后原首条 m1 被推下 300（补偿基准 = 它的 offsetTop 位移，非 scrollHeight 差）
+    const m1El = document.querySelector<HTMLElement>('[data-entry-id="m1"]')!;
+    Object.defineProperty(m1El, "offsetTop", { value: 300, configurable: true });
     rerender(<I18nProvider><MessageFlow /></I18nProvider>);
-    expect(flowEl().scrollTop).toBe(300); // 1300-1000+0：原首条保持在视口原位
+    expect(flowEl().scrollTop).toBe(300); // 原首条保持在视口原位
+    // 用户已股附（上滚）：此后非前插 commit 不走贴底，scrollTop 不动
+    flowEl().scrollTop = 300;
+    fireEvent.scroll(flowEl(), { target: { scrollTop: 300 } });
+    // 骨架进出 / 折叠态变化改 scrollHeight 但首条不变 → 非前插、非吸附 → 不动
+    setScrollHeight(1400);
+    stateRef.current = stateWith("sA", ["m0", "m1", "m2", "m3"]);
+    rerender(<I18nProvider><MessageFlow /></I18nProvider>);
+    expect(flowEl().scrollTop).toBe(300);
   });
 
   it("同会话快照整体替换（旧首条已出窗）→ 不误判前插，吸附态贴底（不吃陈旧 prevHeight 补偿）", () => {
@@ -996,8 +1007,13 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     }
     (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = MockIO;
   };
-  /** 用户滚动背书后触发 IO 回调（真实用户滚动场景：输入事件先于 IO 回调）。 */
+  /** 用户滚动背书后触发 IO 回调（真实用户滚动场景：输入事件先于 IO 回调）。
+   *  每次调用代表一次新的用户滚动动作：推进时钟越过翻态滞回窗（FLIP_SETTLE_MS），
+   *  连续调用 = 用户连续滚动（而非同一次滚动的副产物回调）。 */
+  let nowMs = 1_000_000;
   const flush = () => {
+    nowMs += 700;
+    vi.spyOn(performance, "now").mockReturnValue(nowMs);
     markUserScroll();
     flushNoScroll();
   };
@@ -1016,6 +1032,7 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     __resetTurnFoldMemory();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     delete (globalThis as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
   });
 
@@ -1201,5 +1218,51 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
       HTMLElement.prototype.getBoundingClientRect = origGBCR;
       if (origOT) Object.defineProperty(HTMLElement.prototype, "offsetTop", origOT);
     }
+  });
+
+  // ── 2026-12-03 闪烁修复·第四版：pinned 边界环路。「上翻 130 后开始闪、鼠标操作
+  // 不影响」的根因：pinned 只在裁决层绕过，观察态不写；pinned 轮不观察 → inView
+  // 停留初值 false → 新轮进入、最近 N 轮边界移走、该轮回落 !pinned 时 folded 回到
+  // `inView === false` → **在视口内折叠**。与滚动无关，背书管不到。钉住：pinned
+  // 期间 inView 同步为 true；回落后由观察重新裁决前不折叠。
+  it("pinned 边界环路：pinned 回落（新轮进入、最近 N 轮边界移走）后该轮不在视口内折叠", () => {
+    installIO((el) => (el as HTMLElement).dataset.turnKey === "u1");
+    const base = manyTurns(); // u0..u59：最近 3 轮 = u57/u58/u59（pinned）
+    stateRef.current = play([welcome, snapshotWith(base)]);
+    const r = ui(<MessageFlow />);
+    flush();
+    // u57 pinned 展开（无视观察谓词 false）
+    expect(document.querySelector('[data-turn-key="u57"].turn-fold')).toBeTruthy();
+    // 新一轮进入：最近 3 轮边界移到 u58/u59/u60 → u57 回落 !pinned
+    stateRef.current = play([welcome, snapshotWith([...base, user("u60"), assistant("a60")])]);
+    r.rerender(<I18nProvider><MessageFlow /></I18nProvider>);
+    // 无滚动、无 IO 回调：u57 必须仍展开（inView 已被 pinned 同步为 true）
+    expect(screen.getByText("问 u57")).toBeTruthy();
+    expect(document.querySelector('[data-turn-key="u57"].turn-fold-placeholder')).toBeNull();
+  });
+
+  it("翻态时序滞回：态切换后 FLIP_SETTLE_MS 内的 IO 回调即使有滚动背书也被忽略（副产物环路切断点）", () => {
+    // 场景：用户上滚 → u1 展开（占位 144 → 实测 3000）→ 高度跳让 u0 位移 → u0 的
+    // IO 回调（惯性期间 wheel 持续派发，背书窗口被刷新）→ 若不拦则 u0 翻态 → 再位移…
+    // 首波只 u1 相交；u0 要到第二波（u1 展开致位移的副产物）才相交
+    let wave = 0;
+    installIO((el) => {
+      const k = (el as HTMLElement).dataset.turnKey;
+      return k === "u1" || (k === "u0" && wave >= 1);
+    });
+    stateRef.current = play([welcome, snapshotWith(manyTurns())]);
+    const r = ui(<MessageFlow />);
+    // 用户滚动：u1 占位进缓冲区 → 展开（翻态 #1）
+    flush();
+    expect(document.querySelector('[data-turn-key="u1"].turn-fold')).toBeTruthy();
+    expect(document.querySelector('[data-turn-key="u0"].turn-fold-placeholder')).toBeTruthy();
+    // 紧接着（< 600ms）u0 的副产物回调到达：有背书但在滞回窗内 → 忽略，u0 不翻
+    wave = 1;
+    markUserScroll();
+    flushNoScroll();
+    expect(document.querySelector('[data-turn-key="u0"].turn-fold-placeholder')).toBeTruthy();
+    // 下一波用户滚动（时钟推进 > 600ms）：u0 才可翻
+    flush();
+    expect(document.querySelector('[data-turn-key="u0"].turn-fold')).toBeTruthy();
   });
 });

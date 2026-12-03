@@ -172,6 +172,8 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
   // 会话基线（H-2：切换判定源——ref 不随会话切换重置会把旧会话高度/首条
   // id 喂给补偿公式，落点错乱）
   const prevHeightRef = useRef(0);
+  /** 前插补偿基线：上一 commit 首条元素的 offsetTop（null = 无基线） */
+  const prevFirstOffsetRef = useRef<number | null>(null);
   const prevFirstIdRef = useRef<string | null>(null);
   const prevSessionIdRef = useRef<string | null>(null);
   // 贴底吸附态（初始吸附：新会话/流式默认跟随）；驻留计时与视觉提示态
@@ -240,6 +242,7 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
     if (state.sessionId !== prevSessionIdRef.current) {
       prevSessionIdRef.current = state.sessionId;
       prevFirstIdRef.current = null;
+      prevFirstOffsetRef.current = null;
       prevHeightRef.current = 0;
       atBottomRef.current = true; // 新视图复位吸附态（取消未决驻留）
       cancelStickDwell();
@@ -256,15 +259,26 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
       firstId !== null &&
       firstId !== prevFirstIdRef.current &&
       state.entries.some((e) => e.id === prevFirstIdRef.current);
-    if (isPrepend && prevHeightRef.current > 0) {
-      // AD-1 前插：保持原首条在视口内的位置（高度差补偿，不跳底）
-      el.scrollTop = el.scrollHeight - prevHeightRef.current + el.scrollTop;
+    if (isPrepend && prevFirstOffsetRef.current !== null) {
+      // AD-1 前插：保持原首条在视口内的位置。基准 = 原首条元素此刻的
+      // offsetTop（前插后它被推下的距离就是前插量），而非 scrollHeight 差——
+      // 差值把同一 commit 内的骨架增减 / 折叠态变化一并算进去（分页骨架
+      // 进出两次 commit 不对称 → 补偿偏差 → 视口边缘轮被推进折叠带 → 翻态环路）
+      const prevFirstEl = el.querySelector<HTMLElement>(`[data-entry-id="${prevFirstIdRef.current}"]`);
+      const nowTop = prevFirstEl ? prevFirstEl.offsetTop : null;
+      if (nowTop !== null) {
+        const delta = nowTop - prevFirstOffsetRef.current;
+        el.scrollTop = el.scrollTop + delta;
+      }
     } else if (atBottomRef.current) {
       // 仅吸附态贴底：用户上滚脱附后流式新内容不拽回底部
       el.scrollTop = el.scrollHeight;
     }
     prevHeightRef.current = el.scrollHeight;
     prevFirstIdRef.current = firstId;
+    // 基线：当前首条元素相对滚动容器的位置（下一 commit 若前插，按它的位移补偿）
+    const firstEl = firstId !== null ? el.querySelector<HTMLElement>(`[data-entry-id="${firstId}"]`) : null;
+    prevFirstOffsetRef.current = firstEl ? firstEl.offsetTop : null;
   }, [
     cancelStickDwell,
     state.sessionId, // H-2：切换 commit 必入（loading 坍塌期重采基线）
@@ -355,14 +369,14 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
   const foldEnabled = state.entries.length >= FOLD_THRESHOLD;
   const turnGroups = useMemo(() => (foldEnabled ? groupByTurns(state.entries) : null), [foldEnabled, state.entries]);
   const renderEntry = (entry: EntryDto) => (
-    <Fragment key={entry.id}>
+    <div key={entry.id} className="entry-anchor" data-entry-id={entry.id}>
       {entry.kind === "error" ? (
         renderErrorGroup(entry)
       ) : (
         <EntryView entry={entry} mainInstanceId={state.mainInstanceId} turnUsage={state.turnUsage} />
       )}
       {byAnchor.get(entry.id)?.map(renderCard)}
-    </Fragment>
+    </div>
   );
 
   return (

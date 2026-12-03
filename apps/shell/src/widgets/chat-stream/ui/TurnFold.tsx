@@ -93,6 +93,10 @@ let lastUserScrollAt = 0;
 
 /** 滚动背书窗口：IO 回调距最近用户滚动超过此值即忽略（ms）。覆盖滚轮惯性尾段。 */
 const SCROLL_BACKING_WINDOW = 400;
+/** 翻态时序滞回：态切换后此窗口内的 IO 回调视为副产物忽略 */
+const FLIP_SETTLE_MS = 600;
+/** 全局最近一次翻态时刻（跨轮：邻轮副产物回调发生在未翻态的轮上） */
+let lastAnyFlipAt = 0;
 
 /** MessageFlow scroll 处理器调用：标记用户滚动时刻。 */
 export function markUserScroll(): void {
@@ -124,7 +128,23 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
   // 观察态：undefined = 尚无观察结果（视为展开）。仅 initialFold 的远端旧轮首帧折叠。
   const [inView, setInView] = useState<boolean | undefined>(() => (initialFold && hasIO ? false : undefined));
   const folded = !pinned && inView === false;
-  // 记忆高度：挂载时读取；展开态每次布局后写回。占位高度严格取实测值。
+  const lastFoldedRef = useRef(folded);
+  // pinned 同步进观察态（pinned 边界环路）：pinned 轮不观察 → inView 停留初值 false →
+  // 新轮进入、边界移走、回落 !pinned 时在视口内折叠。pinned 恒展开必须同时写进观察态。
+  useEffect(() => {
+    if (pinned) setInView(true);
+  }, [pinned]);
+  // 翻态时序滞回：全局最近一次翻态时刻（模块级）。态切换后的高度变化会让邻近轮
+  // 位移，触发它们的 IO 回调——这些回调是翻态的副产物而非用户新意图（触控板惯性期间
+  // wheel 持续派发，滚动背书窗口被惯性刷新而失效）。**任何轮**翻态后 FLIP_SETTLE_MS
+  // 内到达的 IO 回调一律忽略（滞回必须跨轮：邻轮的副产物回调发生在未翻态的轮上，
+  // 每轮自记时刻拦不到）：一次用户滚动至多引发一波翻态，环路周期被切断。
+  useEffect(() => {
+    if (folded !== lastFoldedRef.current) {
+      lastFoldedRef.current = folded;
+      lastAnyFlipAt = performance.now();
+    }
+  }, [folded]);  // 记忆高度：挂载时读取；展开态每次布局后写回。占位高度严格取实测值。
   const remembered = memoryOf(sessionId).get(turnKey);
   const placeholderHeight = remembered ?? Math.max(count * ESTIMATED_ENTRY_HEIGHT, PLACEHOLDER_MIN_HEIGHT);
 
@@ -137,8 +157,13 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
     const io = new IntersectionObserver(
       (entries) => {
         // 滚动背书：无用户滚动的 IO 回调是位移副产物（自身态切换 / 追加 / 吸附），忽略。
-        if (performance.now() - lastUserScrollAt > SCROLL_BACKING_WINDOW) return;
-        for (const e of entries) setInView(e.isIntersecting);
+        const now = performance.now();
+        const sinceScroll = now - lastUserScrollAt;
+        const sinceFlip = now - lastAnyFlipAt;
+        for (const e of entries) {
+          if (sinceScroll > SCROLL_BACKING_WINDOW || sinceFlip < FLIP_SETTLE_MS) continue;
+          setInView(e.isIntersecting);
+        }
       },
       { rootMargin: folded ? EXPAND_MARGIN : FOLD_MARGIN },
     );

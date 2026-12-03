@@ -571,6 +571,10 @@ html.light .bubble code.inline { color: var(--accent); }
 /* F4.1/AD-9 compaction 变体：⇄ violet 区分 💭 accent */
 .fb-wrap.compact .flow-bar .glyph { color: var(--violet); }
 
+/* 条目锚（MessageFlow 前插补偿基准）：display:contents 不生成盒子，子元素直接参与
+   父布局（.msg 间距/选择器零影响）；仅提供 data-entry-id 可查询的 offsetTop */
+.entry-anchor { display: contents; }
+
 /* 轮次折叠占位（TurnFold）：远离视口的旧轮卸载为单行——flow-bar 同语言；
    高度由记忆值内联（折叠/展开切换不跳），最小单行 */
 .turn-fold-placeholder {
