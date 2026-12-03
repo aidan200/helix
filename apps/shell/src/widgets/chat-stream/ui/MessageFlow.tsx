@@ -401,7 +401,9 @@ const MessageFlow = forwardRef<MessageFlowHandle, MessageFlowProps>(function Mes
                   turnKey={g.key}
                   count={g.items.length}
                   pinned={gi >= turnGroups.length - PIN_RECENT_TURNS || state.streaming !== null && gi === turnGroups.length - 1}
-                  initialFold={gi < turnGroups.length - PIN_RECENT_TURNS}
+                  // 首帧折叠只对会话首次加载的远端轮生效；翻页前插的轮是用户要看的，
+                  // 初值展开由观察决定（首帧在视口附近 → 展开；滚离后自然折叠）
+                  initialFold={!state.history.paged && gi < turnGroups.length - PIN_RECENT_TURNS}
                   sessionId={state.sessionId}
                 >
                   {g.items.map(renderEntry)}

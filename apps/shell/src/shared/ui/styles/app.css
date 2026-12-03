@@ -575,23 +575,20 @@ html.light .bubble code.inline { color: var(--accent); }
    父布局（.msg 间距/选择器零影响）；仅提供 data-entry-id 可查询的 offsetTop */
 .entry-anchor { display: contents; }
 
-/* 轮次折叠占位（TurnFold）：远离视口的旧轮卸载——复用首屏/分页加载骨架（.hist-loading
-   三行 .skel）统一「内容尚未就位」视觉；天然固定高度不算。角标条数右下低调。 */
+/* 轮次折叠占位（TurnFold）：远离视口的旧轮卸载为单行「已折叠」条目——与加载骨架
+   刻意区分（骨架=等加载，本条=已卸载待展开）；固定一行，不算高度 */
 .turn-fold-placeholder {
-  position: relative; display: block; width: 100%;
-  padding: 4px 0 0; border: 0; border-radius: 6px;
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 6px 10px; border-radius: 6px;
+  border: 1px dashed rgb(var(--edge-rgb) / 0.12);
   background: transparent;
   font-family: var(--font-mono); font-size: var(--text-micro); color: var(--text-faint);
   cursor: pointer; user-select: none; text-align: left;
-  transition: color 0.15s;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.turn-fold-placeholder .hist-loading { padding: 6px 10px 14px; }
-.turn-fold-placeholder .tf-count {
-  position: absolute; right: 10px; bottom: 1px;
-  font-size: var(--text-micro); letter-spacing: 0.04em; opacity: 0.7;
-}
-.turn-fold-placeholder:hover { color: var(--text-muted); }
-.turn-fold-placeholder:hover .tf-count { opacity: 1; }
+.turn-fold-placeholder:hover { border-color: var(--border); color: var(--text-muted); background: rgb(var(--void-rgb) / 0.25); }
+.turn-fold-placeholder .glyph { flex-shrink: 0; font-size: var(--text-cap); }
+.turn-fold-placeholder .tf-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 气泡徽标行（steer 两态 + 管家来源徽标）：横排一行，不随 .col 竖向堆叠 */
 .bubble-badges { display: flex; flex-direction: row; align-items: center; gap: 6px; }

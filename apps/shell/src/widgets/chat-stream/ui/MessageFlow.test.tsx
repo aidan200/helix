@@ -328,7 +328,7 @@ describe("MessageFlow 滚动语义（H-2 热修）", () => {
     sessionId,
     view: "ready",
     entries: ids.map((id) => msg(id)),
-    history: { hasMore: true, nextCursor: "cursor-1", loading: false, total: 99, paged: true },
+    history: { hasMore: true, nextCursor: "cursor-1", loading: false, total: 99, paged: false },
   });
   const flowEl = () => document.querySelector<HTMLElement>(".msg-flow")!;
   /** jsdom 无布局：scrollHeight 以 own property 注入（configurable 可重定义）。 */
@@ -339,7 +339,8 @@ describe("MessageFlow 滚动语义（H-2 热修）", () => {
   beforeEach(() => loadEarlierSpy.mockClear());
 
   it("滚顶不再触发 loadEarlier（滚动监听退役）；胶囊按钮为唯一触发面", () => {
-    stateRef.current = stateWith("sA", ["m1", "m2"]);
+    const s = stateWith("sA", ["m1", "m2"]);
+    stateRef.current = { ...s, history: { ...s.history, paged: true } };
     renderFlow();
     fireEvent.scroll(flowEl(), { target: { scrollTop: 0 } });
     expect(loadEarlierSpy).not.toHaveBeenCalled();
@@ -480,7 +481,7 @@ describe("MessageFlow 回底驻留吸附（1s dwell）", () => {
     view: "ready",
     entries: ids.map((id) => msg(id)),
     streaming: streaming === null ? null : { messageId: "sm-1", text: streaming, ts: 1 },
-    history: { hasMore: true, nextCursor: "cursor-1", loading: false, total: 99, paged: true },
+    history: { hasMore: true, nextCursor: "cursor-1", loading: false, total: 99, paged: false },
   });
   const flowEl = () => document.querySelector<HTMLElement>(".msg-flow")!;
   const setScrollHeight = (h: number) =>
@@ -1136,7 +1137,7 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
   // ── 2026-12-01 中段闪烁修复：震荡根因 = 占位 34px vs 展开体数千 px 的高度差
   // 使 IO 判定在临界点翻转。钉住两个不变式：折叠后占位高度 = 展开实测高度
   //（零扰动），展开带/折叠带 rootMargin 不同（滞回）。
-  it("占位复用加载骨架（不设 height、不算）：有实测高度的轮折叠后仍是骨架，角标条数可见", () => {
+  it("占位单行「已折叠」条目（非骨架、不设 height）：有实测高度的轮折叠后仍是单行", () => {
     installIO((el) => (el as HTMLElement).dataset.turnKey === "u5");
     stateRef.current = play([welcome, snapshotWith(manyTurns())]);
     const r = ui(<MessageFlow />);
@@ -1151,20 +1152,32 @@ describe("MessageFlow 轮次折叠卸载（TurnFold 接线）", () => {
     // 不算高度：无内联 height（高度差由 scrollTop 补偿吸收）
     expect(ph.style.height).toBe("");
     expect(ph.dataset.measured).toBe("true");
-    // 骨架行复用 .hist-loading/.skel（与首屏/分页加载同视觉）
-    expect(ph.querySelectorAll(".hist-loading .skel").length).toBe(3);
-    expect(ph.textContent).toContain("条");
+    // 单行文案（非骨架——骨架=等加载，折叠=已卸载待展开，刻意区分）
+    expect(ph.querySelectorAll(".skel").length).toBe(0);
+    expect(ph.querySelector(".tf-text")?.textContent).toContain("条");
   });
 
-  it("无实测高度的远端旧轮：占位同样是骨架，不标 data-measured，角标同步可见", () => {
+  it("无实测高度的远端旧轮：占位同样单行，不标 data-measured，文案同步可见", () => {
     installIO(() => false);
     stateRef.current = play([welcome, snapshotWith(manyTurns())]);
     ui(<MessageFlow />);
     const ph = document.querySelector('[data-turn-key="u0"].turn-fold-placeholder') as HTMLElement;
     expect(ph.dataset.measured).toBeUndefined();
     expect(ph.style.height).toBe("");
-    expect(ph.querySelectorAll(".hist-loading .skel").length).toBe(3);
-    expect(ph.textContent).toContain("条");
+    expect(ph.querySelectorAll(".skel").length).toBe(0);
+    expect(ph.querySelector(".tf-text")?.textContent).toContain("条");
+  });
+
+  it("翻页前插的轮不首帧折叠（用户要点开看的内容不能是占位）：paged=true 后 mount 的远端轮首帧展开", () => {
+    installIO(() => false);
+    // paged=true（曾翻页）：此态下 mount 的所有轮 initialFold=false → 首帧全展开
+    const s = play([welcome, snapshotWith(manyTurns())]);
+    stateRef.current = { ...s, history: { ...s.history, paged: true } };
+    ui(<MessageFlow />);
+    const ph = document.querySelector('[data-turn-key="u0"].turn-fold-placeholder');
+    expect(ph).toBeNull();
+    const body = document.querySelector('[data-turn-key="u0"].turn-fold');
+    expect(body).toBeTruthy();
   });
 
   it("滞回：折叠态观察用展开带（100%），展开态观察用折叠带（50%）——两带不同防临界抖动", () => {

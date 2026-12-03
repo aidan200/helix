@@ -11,10 +11,10 @@
  * - 折叠态返回占位 `<button>`，children 不进 React 树 → 子组件卸载
  *   （ImageStrip lightbox / ToolCard 展开态 / Markdown 解析缓存随之释放）。
  *
- * 视口不位移不变式（2026-12-01 四轮闪烁修复的终态）：折叠占位复用首屏/分页
- * 加载骨架（.hist-loading，固定 ~56px，不算高度），折叠/展开的高度差 Δ 由本组件
- * layoutEffect 的 scrollTop 补偿吸收——该轮在视口上方则 scrollTop += Δ，视口内容
- * 零位移。「内容尚未就位」与加载态同一视觉语言。
+ * 视口不位移不变式（2026-12-01 四轮闪烁修复的终态）：折叠占位是**一行**明确的
+ * 「⌄ 第 N 轮 · M 条」（非骨架——骨架=等加载，折叠=已卸载待展开，刻意区分），
+ * 折叠/展开的高度差 Δ 由本组件 layoutEffect 的 scrollTop 补偿吸收——该轮在视口
+ * 上方则 scrollTop += Δ，视口内容零位移。翻页前插的轮不首帧折叠（用户要看）。
  * 此前两版错误：①占位取 34px 但无补偿 → 中段折叠总高骤减 → 视口跳 → 环路震荡；
  * ②占位等高于展开实测（count × 72 → 1944px 空框）→ 折叠后是一大段虚线空白，
  * 用户感知「内容消失成空洞、等滚到顶才看到文字」。两个配套约束：
@@ -210,9 +210,9 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
   });
 
   if (folded) {
-    // 占位复用首屏/分页加载骨架（.hist-loading 三行 .skel）——「内容尚未就位」
-    // 与加载态同一视觉语言；天然固定高度（~56px），不算。保留可点击展开 +
-    // 角标条数（用户需要知道折叠了多少）。
+    // 占位是一行明确的「已折叠」条目（非骨架）：骨架语义是「等加载」，折叠语义是
+    // 「已卸载，主动展开」——两者必须可区分（曾试统一为骨架：用户等它加载，它永不
+    // 加载）。固定一行高度，不算。可点击展开。
     return (
       <button
         ref={placeholderRef}
@@ -223,12 +223,8 @@ export const TurnFold = memo(function TurnFold({ turnKey, count, pinned, initial
         aria-label={t("chat.fold.expandTurn", { n: count })}
         onClick={() => setInView(true)}
       >
-        <div className="hist-loading" aria-hidden="true">
-          <div className="skel" style={{ width: "40%" }} />
-          <div className="skel" style={{ width: "68%" }} />
-          <div className="skel" style={{ width: "52%" }} />
-        </div>
-        <span className="tf-count">{t("chat.fold.collapsedTurn", { n: count })}</span>
+        <span className="glyph">⌄</span>
+        <span className="tf-text">{t("chat.fold.collapsedTurn", { n: count })}</span>
       </button>
     );
   }
