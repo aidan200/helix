@@ -371,10 +371,43 @@ describe("ImageStrip 翻页（上一张/下一张）", () => {
     expect(nextBtn().getAttribute("aria-keyshortcuts")).toBe("ArrowRight");
   });
 
-  it("样式源：翻页钮与计数有定义，禁用态降不透明度", () => {
+  it("样式源：翻页钮是长条胶囊（竖向长、随视口高、更宽的点击面），禁用态降不透明度", () => {
     const css = readAppCss();
-    expect(css).toMatch(/\.img-lightbox-nav\s*\{/);
+    const nav = css.match(/\.img-lightbox-nav\s*\{([^}]*)\}/)![1]!;
+    expect(nav).toMatch(/height:\s*min\([^)]*vh/); // 长条：高度随视口，不是小方块
+    expect(nav).toMatch(/min-height:/);
+    expect(nav).toMatch(/width:\s*(4\d|5\d)px/);
     expect(css).toMatch(/\.img-lightbox-nav:disabled\s*\{[^}]*opacity/);
     expect(css).toMatch(/\.img-lightbox-counter\s*\{[^}]*tabular-nums/);
+  });
+
+  it("样式源：关闭钮是大号圆形", () => {
+    const css = readAppCss();
+    const close = css.match(/\.img-lightbox-close\s*\{([^}]*)\}/)![1]!;
+    expect(close).toMatch(/border-radius:\s*50%/);
+    expect(close).toMatch(/width:\s*(4\d|5\d)px/);
+    expect(close).toMatch(/height:\s*(4\d|5\d)px/);
+  });
+
+  it("样式源：三个常驻控件共用半透明玻璃底（与遮罩反向的 edge 通道）+ 外圈 void 描边——暗底上看得见一块底，压在亮/暗图上保得住形状", () => {
+    const css = readAppCss();
+    const shared = css.match(/\.img-lightbox-close,\s*\.img-lightbox-nav,\s*\.img-lightbox-counter\s*\{([^}]*)\}/);
+    expect(shared).not.toBeNull();
+    const decl = shared![1]!;
+    // 半透明：不再是不透明度 .8+ 的深底（暗色遮罩上深底本身不可见——用户反馈「按钮不明显」）
+    expect(decl).toMatch(/background:\s*rgb\(var\(--edge-rgb\)\s*\/\s*0\.\d+\)/);
+    expect(decl).toMatch(/box-shadow:\s*0 0 0 1px rgb\(var\(--void-rgb\)/);
+    // 字形光晕：底色与底图同极性消失时，图标靠反向光晕保住可读
+    expect(css).toMatch(/\.img-lightbox-nav svg,\s*\.img-lightbox-close svg\s*\{[^}]*drop-shadow/);
+  });
+
+  it("翻页钮与关闭钮都是图标件（项目图标族 lucide，非文字字形）", () => {
+    renderStrip(IMGS);
+    openThumb(0);
+    expect(prevBtn().querySelector("svg")).not.toBeNull();
+    expect(nextBtn().querySelector("svg")).not.toBeNull();
+    const closeBtn = screen.getByRole("button", { name: "关闭" });
+    expect(closeBtn.querySelector("svg")).not.toBeNull();
+    expect(closeBtn.textContent).toBe("");
   });
 });

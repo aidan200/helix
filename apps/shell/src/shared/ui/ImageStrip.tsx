@@ -32,7 +32,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useI18n } from "@/shared/i18n";
 
 /**
@@ -188,7 +188,7 @@ function nextZoom(z: ZoomLevel): ZoomLevel {
 }
 
 /** 翻页钮（lightbox 直子，不进滚动 viewport 层——放大档平移带不走）：
- *  与 ✕ 钮同一套半透明胶囊视觉；到头的一侧 disabled（边界不回绕）。 */
+ *  左右两侧的长条胶囊，与 ✕ 钮同一套半透明玻璃配方；到头的一侧 disabled（边界不回绕）。 */
 function NavButton({
   dir,
   label,
@@ -216,7 +216,7 @@ function NavButton({
         onStep();
       }}
     >
-      <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+      <Icon size={30} strokeWidth={2} aria-hidden="true" />
     </button>
   );
 }
@@ -421,7 +421,7 @@ const ImageStrip = function ImageStrip({ images, loadOriginal, onClose }: ImageS
                 close();
               }}
             >
-              ✕
+              <X size={22} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>,
           document.body,

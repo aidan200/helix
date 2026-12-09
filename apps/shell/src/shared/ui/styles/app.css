@@ -1174,43 +1174,56 @@ html.light .bubble code.inline { color: var(--accent); }
 .img-lightbox[data-zoom="4"] .img-lightbox-viewport img { max-width: none; max-height: none; margin: auto; zoom: 4; cursor: zoom-out; }
 
 /* ✕ 关闭钮：lightbox 右上角常驻（absolute——父层 backdrop-filter 下 fixed 退化
-   相对 lightbox 定位，lightbox 即全视口，等效固定；不在滚动层内，平移带不走）*/
+   相对 lightbox 定位，lightbox 即全视口，等效固定；不在滚动层内，平移带不走）。
+   大号圆形（小方块里的 ✕ 字形不显眼——用户反馈）。 */
 .img-lightbox-close {
   position: absolute; right: 16px; top: 16px; z-index: 91;
-  width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
-  font-size: 15px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+  width: 40px; height: 40px; padding: 0; border-radius: 50%;
+  line-height: 1; cursor: pointer;
 }
 
-/* lightbox 常驻控件（✕ 钮 / 翻页钮 / 计数）共用一套胶囊配方。为什么底色要 85%
-   不透明 + 中灰前景：放大档下图片铺满视口，控件直接压在图上——原先 60% 底 +
-   暗灰字在亮图上会糊成一块中灰方、字形消失（任意亮度的图上都要保住字形对比）。 */
+/* lightbox 常驻控件（✕ 钮 / 翻页钮 / 计数）共用一套半透明玻璃配方：
+   - 底色走 edge 通道——暗色主题是浅色玻璃、亮色主题是深色玻璃，恒与遮罩反向，
+     所以在遮罩上「看得见一块底」（高不透明深底在暗遮罩上自身不可见：用户反馈
+     「按钮不明显」）；
+   - 内描边同通道提轮廓；外圈 1px 走 void 通道——放大档控件压在图上、底色与图
+     同极性而消失时，靠这道反向描边保住形状；
+   - 字形光晕同理走 void 通道（见 svg 规则）。 */
 .img-lightbox-close,
 .img-lightbox-nav,
 .img-lightbox-counter {
-  background: rgb(var(--void-rgb) / 0.85); color: var(--text-muted);
+  border: 1px solid rgb(var(--edge-rgb) / 0.22);
+  background: rgb(var(--edge-rgb) / 0.14); color: var(--text);
+  box-shadow: 0 0 0 1px rgb(var(--void-rgb) / 0.45);
 }
 .img-lightbox-close:hover,
-.img-lightbox-nav:hover:not(:disabled) { background: rgb(var(--void-rgb) / 0.95); color: var(--text); }
+.img-lightbox-nav:hover:not(:disabled) { background: rgb(var(--edge-rgb) / 0.26); }
+.img-lightbox-nav svg,
+.img-lightbox-close svg {
+  filter: drop-shadow(0 0 1px rgb(var(--void-rgb) / 0.9)) drop-shadow(0 1px 4px rgb(var(--void-rgb) / 0.55));
+}
 
-/* 翻页钮（左右两侧垂直居中）与计数（底部居中）：lightbox 直子——同 ✕ 钮不进
-   滚动层（放大档平移带不走）。到头的一侧 disabled = 边界不回绕的可视面。 */
+/* 翻页钮：左右两侧垂直居中的长条胶囊（lightbox 直子——同 ✕ 钮不进滚动层，放大档
+   平移带不走）。到头的一侧整条降不透明 = 边界不回绕的可视面。 */
 .img-lightbox-nav {
   position: absolute; top: 50%; z-index: 91;
   display: grid; place-items: center;
-  width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
-  cursor: pointer;
+  width: 48px; height: min(24vh, 200px); min-height: 128px; padding: 0;
+  border-radius: 24px; cursor: pointer;
 }
 .img-lightbox-nav-prev { left: 16px; transform: translateY(-50%); }
 .img-lightbox-nav-next { right: 16px; transform: translateY(-50%); }
-.img-lightbox-nav:focus-visible { outline: 1px solid rgb(var(--edge-rgb) / 0.6); outline-offset: 2px; }
-/* 到头的一侧去底只留暗字形：半透明方块压在亮图上是一块灰影，比没有更糟 */
-.img-lightbox-nav:disabled { background: transparent; color: var(--text-dim); opacity: 0.5; cursor: default; }
+.img-lightbox-nav:focus-visible { outline: 1px solid rgb(var(--edge-rgb) / 0.7); outline-offset: 3px; }
+.img-lightbox-nav:disabled { opacity: 0.4; cursor: default; }
 /* 计数（当前 / 可放大总数）：等宽数字——翻页时宽度不跳；pointer-events:none 让点击
-   穿透到其下遮罩（点计数等同点空白，关闭语义不被这一小块截走） */
+   穿透到其下遮罩（点计数等同点空白，关闭语义不被这一小块截走）；字影 = 压在亮/暗图上
+   时的反向光晕 */
 .img-lightbox-counter {
   position: absolute; left: 50%; bottom: 16px; z-index: 91; transform: translateX(-50%);
-  padding: 4px 10px; border-radius: 999px;
-  font-size: var(--text-cap); line-height: 1.4; font-variant-numeric: tabular-nums;
+  padding: 5px 12px; border-radius: 999px;
+  font-size: var(--text-body); line-height: 1.3; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 2px rgb(var(--void-rgb) / 0.9), 0 0 6px rgb(var(--void-rgb) / 0.5);
   pointer-events: none;
 }
 
