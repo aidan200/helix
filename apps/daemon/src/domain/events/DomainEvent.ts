@@ -137,8 +137,10 @@ export interface SteerDiscardedPayload {
 }
 
 export interface TurnCompletedPayload {
-  /** done=正常收口；stalled=零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340）；aborted/steerDrained/daemon_restarted 同名语义。 */
-  readonly reason: "done" | "stalled" | "aborted" | "steerDrained" | "daemon_restarted";
+  /** done=正常收口；stalled=零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340）；
+   *  aborted=异常中断（引擎报错/宽限强制收口）；aborted_by_user=用户手动点停止（与 aborted 在 wire 面分流——
+   *  通知桥对用户主动收口不弹）；steerDrained=注入切换轮（旧 Turn 被新 Turn 取代，对话未结束）；daemon_restarted 同名语义。 */
+  readonly reason: "done" | "stalled" | "aborted" | "aborted_by_user" | "steerDrained" | "daemon_restarted";
   readonly replyEntryId?: string;
 }
 

@@ -162,6 +162,11 @@ export class ChatService implements ChatPort {
   private abortGraceTimer: ReturnType<typeof setTimeout> | null = null;
   /** 截断连击计数（P0 熔断闸）：本轮连续「输出撞限截断失败」tool 结果数；成功/其他错误归零，轮收口清。 */
   private truncationStreak = 0;
+  /** 用户主动中断标记（turn.interrupted reason 分流）：abort() 入口置位，settleRunEnd
+   *  消费后清——收口时为 true 则发 aborted_by_user（通知面不弹），否则 aborted
+   *  （引擎报错/宽限超时等异常，通知照发）。不用 lifecycle 推断：aborting 期间引擎
+   *  若恰好抛错，用户确实按了停止，归用户主动。 */
+  private userAbortRequested = false;
 
   constructor(private readonly deps: ChatServiceDeps | ChatServiceTestDeps) {
     this.session = deps.session ?? Session.create();
@@ -426,7 +431,20 @@ export class ChatService implements ChatPort {
    * settleRunEnd 清表；到点仍 aborting（工具执行中无 abort 感知类挂起）机械
    * 收口回 idle + engine.error 可观测。 */
   abort(): void {
+    this.abortRun("user");
+  }
+
+  /** 中断当前生成（abort 内部分发，按来源分流 turn.interrupted reason）：
+   *  - source="user"（abort() 公开入口：WS 中断命令 / CLI 中断命令）→ 收口发 aborted_by_user
+   *   （通知面不弹——用户自己按的）；
+   *  - source="system"（熔断闸等自动触发）→ 收口发 aborted（通知照发——熔断是用户
+   *   最该被叫回来看的事件之一，不得伪装成用户主动）。
+   *  running/steering→aborting + 引擎 abort()；空闲/已中断幂等忽略。P0 abort 收口批：abort 后挂
+   *  宽限定时器——引擎在宽限内回 agent_end 则 settleRunEnd 清表；到点仍 aborting
+   *  （工具执行中无 abort 感知类挂起）机械收口回 idle + engine.error 可观测。 */
+  private abortRun(source: "user" | "system"): void {
     if (this.lifecycle.current === "running" || this.lifecycle.current === "steering") {
+      if (source === "user") this.userAbortRequested = true;
       this.setLifecycle("aborting");
       this.deps.engine.abort();
       this.armAbortGraceTimer();
@@ -758,12 +776,17 @@ export class ChatService implements ChatPort {
   private settleRunEnd(reason: TurnCompletedPayload["reason"]): void {
     this.clearAbortGraceTimer(); // P0 abort 收口批：收口即撤宽限（正常 agent_end 先到）
     this.truncationStreak = 0; // P0 熔断闸：轮收口清零（连击不跨轮）
+    // 中断类收口按用户主动标记分流 reason（aborted_by_user vs aborted）——
+    // 标记一次性消费：收口即清，下轮从干净态开始
+    const interruptedReason: TurnCompletedPayload["reason"] =
+      reason === "aborted" && this.userAbortRequested ? "aborted_by_user" : reason;
+    this.userAbortRequested = false;
     if (this.session.openTurn) {
       // 直接语句调用不接返回值（与 finishOpenTurn 同构；Turn 返回面归口在 publish 落盘链，此处丢弃即原 void t 语义）
       const diffTurnId = this.session.openTurn.id; // T2 turn diff：收口前取轮 id（收口后 openTurn=null）
       if (reason === "aborted") {
         this.session.interruptTurn(this.now());
-        this.publish<TurnCompletedPayload>("turn.interrupted", { reason: "aborted", replyEntryId: undefined });
+        this.publish<TurnCompletedPayload>("turn.interrupted", { reason: interruptedReason, replyEntryId: undefined });
       } else {
         this.session.completeTurn(this.now());
         // stalled 同走 complete（轮次正常终态——停滞不是中断，时间轴无红条；
@@ -970,7 +993,7 @@ export class ChatService implements ChatPort {
       `检测到模型输出失控（连续 ${TRUNCATION_STORM_THRESHOLD} 次工具调用因输出长度截断失败），已熔断本轮并重置上下文——工具中间结果与截图已清除，如需此前查看的截图请重新读取。可直接发消息继续。`,
     );
     this.deps.onCircuitBreak?.();
-    this.abort();
+    this.abortRun("system"); // 系统触发：不得记为用户主动（通知照发）
   }
 
   // ── usage 族（AD-4 事件即账：账本投影归组合根 fan-out 末端） ──

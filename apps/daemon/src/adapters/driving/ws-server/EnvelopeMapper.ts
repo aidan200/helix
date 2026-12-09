@@ -32,7 +32,7 @@ import type {
 import type { DiffChangedEvent, DiffChangedPayload } from "@helix/protocol";
 import { PROTOCOL_VERSION, EVENT_CHANNELS, SYSTEM_SESSION_ID } from "@helix/protocol";
 import type { CoordChangedEvent } from "@helix/protocol";
-import type { AskResolvedEvent, AskStartedEvent } from "@helix/protocol";
+import type { AskResolvedEvent, AskStartedEvent, ChatTurnCompletedPayload } from "@helix/protocol";
 
 import type {
   AgentStateChangedPayload,
@@ -122,6 +122,25 @@ export function domainEventToEnvelope(event: DomainEvent, ctx?: EventMapContext)
   return frame;
 }
 
+/** 领域 turn 收口 reason → 协议 TurnCompletionReason（唯一映射点）。
+ *  用户主动收口两类原样上 wire（superseded / aborted_by_user——通知桥据其短路）；
+ *  daemon_restarted 归 aborted（崩溃恢复是异常，通知照发）。 */
+function mapTurnCompletionReason(reason: TurnCompletedPayload["reason"]): ChatTurnCompletedPayload["reason"] {
+  switch (reason) {
+    case "done":
+      return "completed";
+    case "stalled":
+      return "stalled";
+    case "aborted":
+    case "daemon_restarted":
+      return "aborted";
+    case "aborted_by_user":
+      return "aborted_by_user";
+    case "steerDrained":
+      return "superseded";
+  }
+}
+
 function buildEnvelope(event: DomainEvent, ctx?: EventMapContext): EventEnvelope | null {
   const ts = Date.parse(event.occurredAt);
   // T10a kind 判别基准（缺省 legacy "main"——旧装配点兼容）
@@ -141,9 +160,12 @@ function buildEnvelope(event: DomainEvent, ctx?: EventMapContext): EventEnvelope
         type: "chat.turn.completed",
         payload: {
           turnId: event.turnId ?? ctx?.fallbackTurnId ?? "",
-          // 领域 done/steerDrained → 协议 completed（steerDrained 是正常收口）；
-          // stalled → stalled（零产出收口：通知面换文案——E-340）；aborted 同名
-          reason: p.reason === "aborted" ? "aborted" : p.reason === "stalled" ? "stalled" : "completed",
+          // 领域 done → 协议 completed；stalled → stalled（零产出收口：通知面换
+          // 文案——E-340）；steerDrained → superseded（注入切换轮：旧 Turn 被
+          // 新 Turn 取代，对话没结束——通知面不弹，不得伪装成「回完了」）；
+          // aborted/aborted_by_user/daemon_restarted 中断类同名映射（见 turn.
+          // interrupted 分支注释）
+          reason: mapTurnCompletionReason(p.reason),
           // assistant 摘录透传（缺席 = 本轮无 assistant 文本——additive 字段
           // 不携带键，旧消费面安全）
           ...(ctx?.lastReplyExcerpt !== undefined ? { lastReplyExcerpt: ctx.lastReplyExcerpt } : {}),
@@ -153,10 +175,11 @@ function buildEnvelope(event: DomainEvent, ctx?: EventMapContext): EventEnvelope
     }
 
     case "turn.interrupted": {
+      const p = event.payload as TurnCompletedPayload;
       const frame: ChatTurnCompletedEvent = {
         v: PROTOCOL_VERSION,
         type: "chat.turn.completed",
-        payload: { turnId: event.turnId ?? ctx?.fallbackTurnId ?? "", reason: "aborted" },
+        payload: { turnId: event.turnId ?? ctx?.fallbackTurnId ?? "", reason: mapTurnCompletionReason(p.reason) },
       };
       return frame;
     }

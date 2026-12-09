@@ -11,6 +11,10 @@
  *   P0 首验缺口即此：发完消息切走窗口，回完了没人知道）——标题 = 会话名
  *   （monitor 档优先，缺席回退会话目录 topo.list），正文 = 固定白话标签
  *   （不读 turnId/reason 拼文案：UUID 不上通知、不杜撰）。
+ *   **用户主动收口不通知**：reason=superseded（steer 注入切换轮——对话没
+ *   结束，新 Turn 已在跑）与 aborted_by_user（手动点停止——你自己按的，
+ *   不需要系统叫你）两类直接短路；对话真正跑完（completed）/模型停火
+ *   （stalled）/异常中断（aborted）才通知。
  *
  * 判据单点在 shared/lib/system-notify（纯函数），本组件只做：订阅 → 读现态
  * （偏好/前台/去重窗）→ 调 shared/api/native-capability 的 seam。原生能力
@@ -107,6 +111,13 @@ export default function SystemNotifyBridge() {
 
     const offTurn = subscribeChatTurnFrames((event: EventEnvelope) => {
       if (event.type !== "chat.turn.completed") return;
+      const reason = (event.payload as { reason?: unknown }).reason;
+      // 用户主动收口短路（通知的存在理由是「人不在看，事完了叫你回来」——
+      // 你亲手触发的收口不需要叫）：
+      // - superseded：steer 注入切换轮，旧 Turn 被新 Turn 取代，对话没结束；
+      // - aborted_by_user：手动点停止。
+      // 必须先于去重记账——否则被短路的帧会污染同会话后续真收口的去重窗。
+      if (reason === "superseded" || reason === "aborted_by_user") return;
       const sid = event.sessionId;
       if (typeof sid !== "string" || sid === "") return;
       const topo = topologyRef.current;
@@ -119,9 +130,9 @@ export default function SystemNotifyBridge() {
         "";
       // 正文按收口形态分流（E-340）：completed=摘录优先（daemon 单源投影，
       // 80 码点单行）缺省回退「回完了」；stalled=零产出收口（模型停火零
-      // 回复——不再拿本轮中间播报充当正文）；aborted=中断。旧 daemon 无
-      // reason 字段回退 completed（additive）。
-      const reason = (event.payload as { reason?: unknown }).reason;
+      // 回复——不再拿本轮中间播报充当正文）；aborted=中断（引擎异常/宽限
+      // 超时/daemon 重启——用户主动停止走 aborted_by_user 已在上方短路）。
+      // 旧 daemon 无 reason 字段回退 completed（additive）。
       let body: string;
       if (reason === "stalled") {
         body = t("chat.notify.system.turnStalledBody");

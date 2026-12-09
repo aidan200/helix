@@ -204,22 +204,29 @@ describe("② 领域事件 → 协议事件帧", () => {
     occurredAt: "2026-08-15T00:00:05.000Z",
   };
 
-  test("turn.started → chat.turn.started；done/steerDrained → completed；interrupted → aborted", () => {
+  test("turn.started → chat.turn.started；done → completed；steerDrained → superseded；interrupted → aborted", () => {
     const started = domainEventToEnvelope({ ...base, type: "turn.started", payload: { turnId: "t9" } });
     expect(started).toMatchObject({ v: PROTOCOL_VERSION, type: "chat.turn.started", payload: { turnId: "t9" } });
 
     const done = domainEventToEnvelope({ ...base, type: "turn.completed", payload: { reason: "done" } });
     expect(done).toMatchObject({ type: "chat.turn.completed", payload: { turnId: "t1", reason: "completed" } });
 
+    // 用户主动操作收口的两类（steer 注入切换轮 / 手动停止）不得伪装成
+    // 「回完了」——通知桥据 reason 决定发不发（superseded/aborted-by-user 不通知）
     const drainedTurn = domainEventToEnvelope({
       ...base,
       type: "turn.completed",
       payload: { reason: "steerDrained" },
     });
-    expect(drainedTurn).toMatchObject({ type: "chat.turn.completed", payload: { reason: "completed" } });
+    expect(drainedTurn).toMatchObject({ type: "chat.turn.completed", payload: { reason: "superseded" } });
 
     const interrupted = domainEventToEnvelope({ ...base, type: "turn.interrupted", payload: { reason: "aborted" } });
     expect(interrupted).toMatchObject({ type: "chat.turn.completed", payload: { reason: "aborted" } });
+  });
+
+  test("turn.interrupted reason=aborted_by_user（手动停止）→ chat.turn.completed reason=aborted_by_user（通知面不弹）", () => {
+    const ev = domainEventToEnvelope({ ...base, type: "turn.interrupted", payload: { reason: "aborted_by_user" } });
+    expect(ev).toMatchObject({ type: "chat.turn.completed", payload: { turnId: "t1", reason: "aborted_by_user" } });
   });
 
   test("turn.completed 不带 turnId 时以 fallbackTurnId 补齐（EventStream 轮次追踪）", () => {

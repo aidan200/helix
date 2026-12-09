@@ -12,8 +12,14 @@ export type ChatRole = "user" | "assistant";
  */
 export type SteerState = "queued" | "drained";
 
-/** 轮次结束原因（chat.turn.completed.reason）；stalled=零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340） */
-export type TurnCompletionReason = "completed" | "stalled" | "aborted";
+/** 轮次结束原因（chat.turn.completed.reason）。
+ *  - completed：正常收口；stalled：零产出收口（模型停火：本轮无任何 assistant 正文——通知面换文案，E-340）；
+ *  - aborted：异常中断（引擎报错 / 宽限超时强制收口 / daemon 重启）——非用户触发，通知照发；
+ *  - superseded：steer 注入切换轮——旧 Turn 被新 Turn 取代，对话没结束；
+ *  - aborted_by_user：用户手动点停止。
+ *  后两者是用户主动收口：系统通知面短路不弹（通知的存在理由是「人不在看，事完了叫你回来」——
+ *  你亲手触发的收口不需要叫）。 */
+export type TurnCompletionReason = "completed" | "stalled" | "aborted" | "superseded" | "aborted_by_user";
 
 /**
  * 注入来源（v0.11 批内补登，T11a closure/steer source 贯通）：helix 自有

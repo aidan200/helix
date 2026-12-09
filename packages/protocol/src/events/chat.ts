@@ -15,7 +15,7 @@ export interface ChatTurnStartedPayload {
   turnId: string;
 }
 
-/** 轮次结束；reason 区分正常完成与中断 */
+/** 轮次结束；reason 区分正常完成 / 停火 / 异常中断 / 用户主动收口（superseded、aborted_by_user） */
 export interface ChatTurnCompletedPayload {
   turnId: string;
   reason: TurnCompletionReason;

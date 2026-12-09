@@ -239,10 +239,32 @@ describe("SystemNotifyBridge：chat.turn.completed 面", () => {
     );
   });
 
-  it("reason=aborted → 正文=中断文案", () => {
+  it("reason=aborted → 正文=中断文案（异常中断：引擎报错/宽限超时——不是用户触发的）", () => {
     ui();
     emitTurn("s-bg", { turnId: "t1", reason: "aborted" });
     expect(nativeSystemNotify).toHaveBeenCalledWith("重构登录", "这轮被中断了", "default");
+  });
+
+  // 用户主动收口不通知：通知的存在理由是「人不在看，事完了叫你回来」——
+  // 你亲手触发的收口（steer 注入 / 点停止）不需要系统叫你。
+  it("reason=superseded（steer 注入切换轮）→ 不发：对话没结束，新 Turn 已在跑", () => {
+    ui();
+    emitTurn("s-active", { turnId: "t1", reason: "superseded", lastReplyExcerpt: "半截回复" });
+    expect(nativeSystemNotify).not.toHaveBeenCalled();
+  });
+
+  it("reason=aborted_by_user（手动点停止）→ 不发：用户自己按的", () => {
+    ui();
+    emitTurn("s-bg", { turnId: "t1", reason: "aborted_by_user" });
+    expect(nativeSystemNotify).not.toHaveBeenCalled();
+  });
+
+  it("被短路的帧不污染去重窗：superseded 后同会话真收口仍照发", () => {
+    ui();
+    emitTurn("s-bg", { turnId: "t1", reason: "superseded" });
+    emitTurn("s-bg", { turnId: "t2", reason: "completed" });
+    expect(nativeSystemNotify).toHaveBeenCalledTimes(1);
+    expect(nativeSystemNotify).toHaveBeenCalledWith("重构登录", "回完了", "default");
   });
 
   it("无 reason 字段（旧 daemon）→ 回退 completed 语义（摘录/回完了）", () => {
