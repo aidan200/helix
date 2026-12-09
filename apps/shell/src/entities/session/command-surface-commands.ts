@@ -561,7 +561,7 @@ export const COMMAND_SURFACE = {
       if (sessionId === null) return;
       deps.send(sessionEntryImageCommand(sessionId, entryId, index));
     },
-  /** 原图槽释放（lightbox 关闭）：原图生命周期 = 放大查看期。 */
+  /** 原图槽释放（lightbox 关闭 / 翻页离开当前张）：原图生命周期 = 该张的放大查看期。 */
   releaseOriginalImage: (deps) =>
     (entryId: string, index: number) => {
       deps.dispatch({ type: "ui/release-original-image", entryId, index });

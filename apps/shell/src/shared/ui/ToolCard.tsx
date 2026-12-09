@@ -16,6 +16,7 @@ import ImageStrip from "./ImageStrip";
 export interface ToolCardProps {
   entry: ToolCallEntryDto;
   loadOriginal?: (index: number) => Promise<string | null>;
+  /** 离开当前张（lightbox 关闭 / 翻页走）时调用——调用方在此释放该张原图槽。 */
   onImageClose?: () => void;
 }
 

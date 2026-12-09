@@ -1178,10 +1178,41 @@ html.light .bubble code.inline { color: var(--accent); }
 .img-lightbox-close {
   position: absolute; right: 16px; top: 16px; z-index: 91;
   width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
-  background: rgb(var(--void-rgb) / 0.6); color: var(--text-dim);
   font-size: 15px; line-height: 1; cursor: pointer;
 }
-.img-lightbox-close:hover { background: rgb(var(--void-rgb) / 0.85); color: var(--text); }
+
+/* lightbox 常驻控件（✕ 钮 / 翻页钮 / 计数）共用一套胶囊配方。为什么底色要 85%
+   不透明 + 中灰前景：放大档下图片铺满视口，控件直接压在图上——原先 60% 底 +
+   暗灰字在亮图上会糊成一块中灰方、字形消失（任意亮度的图上都要保住字形对比）。 */
+.img-lightbox-close,
+.img-lightbox-nav,
+.img-lightbox-counter {
+  background: rgb(var(--void-rgb) / 0.85); color: var(--text-muted);
+}
+.img-lightbox-close:hover,
+.img-lightbox-nav:hover:not(:disabled) { background: rgb(var(--void-rgb) / 0.95); color: var(--text); }
+
+/* 翻页钮（左右两侧垂直居中）与计数（底部居中）：lightbox 直子——同 ✕ 钮不进
+   滚动层（放大档平移带不走）。到头的一侧 disabled = 边界不回绕的可视面。 */
+.img-lightbox-nav {
+  position: absolute; top: 50%; z-index: 91;
+  display: grid; place-items: center;
+  width: 32px; height: 32px; padding: 0; border: none; border-radius: 8px;
+  cursor: pointer;
+}
+.img-lightbox-nav-prev { left: 16px; transform: translateY(-50%); }
+.img-lightbox-nav-next { right: 16px; transform: translateY(-50%); }
+.img-lightbox-nav:focus-visible { outline: 1px solid rgb(var(--edge-rgb) / 0.6); outline-offset: 2px; }
+/* 到头的一侧去底只留暗字形：半透明方块压在亮图上是一块灰影，比没有更糟 */
+.img-lightbox-nav:disabled { background: transparent; color: var(--text-dim); opacity: 0.5; cursor: default; }
+/* 计数（当前 / 可放大总数）：等宽数字——翻页时宽度不跳；pointer-events:none 让点击
+   穿透到其下遮罩（点计数等同点空白，关闭语义不被这一小块截走） */
+.img-lightbox-counter {
+  position: absolute; left: 50%; bottom: 16px; z-index: 91; transform: translateX(-50%);
+  padding: 4px 10px; border-radius: 999px;
+  font-size: var(--text-cap); line-height: 1.4; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 
 /* ═══ Toast（恢复提示，右上角——顶栏 48px 下方 16px，不遮挡 header 操作钮）═══ */
 .toast-zone { position: fixed; right: 16px; top: 64px; z-index: 70; display: flex; flex-direction: column; gap: 8px; }

@@ -19,6 +19,15 @@ import { I18nProvider } from "@/shared/i18n";
 import ImageStrip from "../ImageStrip";
 
 const IMG1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+/** 翻页用多图（jsdom 不解码，src 只需互异且满足 dataURL 契约）。 */
+const IMGS = ["data:image/png;base64,PAGE_A", "data:image/png;base64,PAGE_B", "data:image/png;base64,PAGE_C"];
+
+/** 当前开层大图的 src（断言「正在看哪一张」的唯一读面）。 */
+const lightboxSrc = (): string | null => document.querySelector(".img-lightbox img")?.getAttribute("src") ?? null;
+/** 点第 i 张缩略图开层。 */
+const openThumb = (i: number): void => {
+  fireEvent.click(document.querySelectorAll<HTMLButtonElement>(".img-thumb")[i]!);
+};
 
 afterEach(cleanup);
 
@@ -227,5 +236,145 @@ describe("ImageStrip 基线回归（前批已绿面，防退化）", () => {
     );
     expect(document.querySelector(".img-thumb")).toBeNull();
     expect(document.querySelector(".img-note")).not.toBeNull();
+  });
+});
+
+describe("ImageStrip 翻页（上一张/下一张）", () => {
+  /**
+   * 需求：同一行多图时不必关层再点下一张——lightbox 内左右翻页。
+   * 契约：
+   * - ≥2 张可放大图才出现翻页钮与计数（单图不加 chrome）；
+   * - 输入面 = 左右翻页钮 + ←/→ 方向键；Esc 仍关闭；
+   * - 边界不回绕：首张禁用「上一张」、末张禁用「下一张」，边界按键无操作；
+   * - 翻页跳过不可放大的说明卡（非 dataURL 项），计数只数可放大图；
+   * - 缩放是针对某一张图的查看态：翻页复位 fit（边界无操作时不动）；
+   * - 焦点契约只挂在开层/关层：翻页不移焦（关层仍还原到开层前元素）。
+   */
+  const renderStrip = (images: readonly string[]) =>
+    render(
+      <I18nProvider>
+        <ImageStrip images={images} />
+      </I18nProvider>,
+    );
+  const prevBtn = (): HTMLButtonElement => screen.getByRole("button", { name: "上一张" });
+  const nextBtn = (): HTMLButtonElement => screen.getByRole("button", { name: "下一张" });
+  const counter = (): string | null => document.querySelector(".img-lightbox-counter")?.textContent ?? null;
+  const readAppCss = () => readFileSync(resolve(__dirname, "../styles/app.css"), "utf8");
+
+  it("多图：翻页钮 + 计数出现；下一张/上一张切换 src，计数随之", () => {
+    renderStrip(IMGS);
+    expect(document.querySelector(".img-lightbox")).toBeNull();
+    openThumb(1);
+    expect(lightboxSrc()).toBe(IMGS[1]);
+    expect(counter()).toBe("2 / 3");
+    fireEvent.click(nextBtn());
+    expect(lightboxSrc()).toBe(IMGS[2]);
+    expect(counter()).toBe("3 / 3");
+    fireEvent.click(prevBtn());
+    fireEvent.click(prevBtn());
+    expect(lightboxSrc()).toBe(IMGS[0]);
+    expect(counter()).toBe("1 / 3");
+  });
+
+  it("键盘：→ 下一张、← 上一张，Esc 仍关闭", () => {
+    renderStrip(IMGS);
+    openThumb(0);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(lightboxSrc()).toBe(IMGS[1]);
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(lightboxSrc()).toBe(IMGS[0]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector(".img-lightbox")).toBeNull();
+  });
+
+  it("边界不回绕：首张「上一张」禁用、末张「下一张」禁用；边界方向键无操作（缩放也不复位）", () => {
+    renderStrip(IMGS);
+    openThumb(0);
+    expect(prevBtn().disabled).toBe(true);
+    expect(nextBtn().disabled).toBe(false);
+    // 先放大到 1×：首张按 ← 应当什么都不发生（不是「回绕到末张」也不是「复位 fit」）
+    fireEvent.click(document.querySelector(".img-lightbox img")!);
+    expect(document.querySelector<HTMLElement>(".img-lightbox")!.dataset.zoom).toBe("1");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(lightboxSrc()).toBe(IMGS[0]);
+    expect(document.querySelector<HTMLElement>(".img-lightbox")!.dataset.zoom).toBe("1");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(lightboxSrc()).toBe(IMGS[2]);
+    expect(nextBtn().disabled).toBe(true);
+    expect(prevBtn().disabled).toBe(false);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(lightboxSrc()).toBe(IMGS[2]);
+    expect(counter()).toBe("3 / 3");
+  });
+
+  it("单图：不渲染翻页钮与计数（单图加 chrome 是噪声）", () => {
+    renderStrip([IMG1]);
+    openThumb(0);
+    expect(screen.queryByRole("button", { name: "上一张" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "下一张" })).toBeNull();
+    expect(document.querySelector(".img-lightbox-counter")).toBeNull();
+    // 单图时方向键无操作（不抛、不关层）
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(lightboxSrc()).toBe(IMG1);
+  });
+
+  it("翻页跳过不可放大的说明卡：计数只数可放大图", () => {
+    renderStrip(["（快照省略注记）原图在会话库", IMGS[0]!, IMGS[1]!, "（快照省略注记）"]);
+    expect(document.querySelectorAll(".img-thumb")).toHaveLength(2);
+    expect(document.querySelectorAll(".img-note")).toHaveLength(2);
+    openThumb(0);
+    expect(counter()).toBe("1 / 2");
+    fireEvent.click(nextBtn());
+    expect(lightboxSrc()).toBe(IMGS[1]);
+    expect(counter()).toBe("2 / 2");
+    expect(nextBtn().disabled).toBe(true);
+  });
+
+  it("翻页复位缩放：放大档下翻页 → 新图从 fit 起", () => {
+    renderStrip(IMGS);
+    openThumb(0);
+    fireEvent.click(document.querySelector(".img-lightbox img")!);
+    fireEvent.click(document.querySelector(".img-lightbox img")!);
+    expect(document.querySelector<HTMLElement>(".img-lightbox")!.dataset.zoom).toBe("2");
+    fireEvent.click(nextBtn());
+    expect(lightboxSrc()).toBe(IMGS[1]);
+    expect(document.querySelector<HTMLElement>(".img-lightbox")!.dataset.zoom).toBe("fit");
+  });
+
+  it("焦点契约只挂开层/关层：翻页不移焦（仍停在 dialog），关层还原到开层前元素", () => {
+    renderStrip(IMGS);
+    const thumb = document.querySelectorAll<HTMLButtonElement>(".img-thumb")[1]!;
+    thumb.focus();
+    openThumb(1);
+    const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
+    expect(document.activeElement).toBe(lightbox);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(lightbox);
+    fireEvent.click(prevBtn());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector(".img-lightbox")).toBeNull();
+    expect(document.activeElement).toBe(thumb);
+  });
+
+  it("结构：翻页钮与计数是 lightbox 直子（不在滚动 viewport 层内——平移/滚动带不走）", () => {
+    renderStrip(IMGS);
+    openThumb(0);
+    const lightbox = document.querySelector<HTMLElement>(".img-lightbox")!;
+    const viewport = lightbox.querySelector<HTMLElement>(".img-lightbox-viewport")!;
+    for (const el of [prevBtn(), nextBtn(), document.querySelector(".img-lightbox-counter")!]) {
+      expect(el.parentElement).toBe(lightbox);
+      expect(viewport.contains(el)).toBe(false);
+    }
+    // 可达性：翻页钮声明对应方向键（aria-keyshortcuts）
+    expect(prevBtn().getAttribute("aria-keyshortcuts")).toBe("ArrowLeft");
+    expect(nextBtn().getAttribute("aria-keyshortcuts")).toBe("ArrowRight");
+  });
+
+  it("样式源：翻页钮与计数有定义，禁用态降不透明度", () => {
+    const css = readAppCss();
+    expect(css).toMatch(/\.img-lightbox-nav\s*\{/);
+    expect(css).toMatch(/\.img-lightbox-nav:disabled\s*\{[^}]*opacity/);
+    expect(css).toMatch(/\.img-lightbox-counter\s*\{[^}]*tabular-nums/);
   });
 });

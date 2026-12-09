@@ -17,6 +17,7 @@ afterEach(cleanup);
 
 const THUMB_A = "data:image/jpeg;base64,THUMB_A";
 const THUMB_B = "data:image/png;base64,THUMB_B";
+const THUMB_C = "data:image/png;base64,THUMB_C";
 const FULL_A = "data:image/png;base64,FULL_A";
 
 function lightboxImg(): HTMLImageElement {
@@ -112,6 +113,112 @@ describe("ImageStrip 原图按需加载", () => {
     fireEvent.click(document.querySelector(".img-thumb")!);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * 翻页下的原图生命周期（查看期 = 某一张图的在显期）：
+   * - 翻页离开当前图即 onClose（调用方释放该张原图槽）——翻完一整行不留一串原图；
+   * - 翻到新图先显其缩略图（立即可见），原图到了再换；
+   * - 离开那张的原图迟到 → 作废（不得顶掉当前图）。
+   */
+  describe("翻页下的原图释放", () => {
+    const next = () => fireEvent.click(screen.getByRole("button", { name: "下一张" }));
+
+    it("翻页离开即 onClose（释放该张原图槽）：看完关层，onClose 次数 = 离开次数", async () => {
+      const onClose = vi.fn();
+      const loadOriginal = vi.fn(async (i: number) => `FULL_${i}`);
+      render(
+        <I18nProvider>
+          <ImageStrip images={[THUMB_A, THUMB_B, THUMB_C]} loadOriginal={loadOriginal} onClose={onClose} />
+        </I18nProvider>,
+      );
+      fireEvent.click(document.querySelectorAll(".img-thumb")[0]!);
+      expect(onClose).not.toHaveBeenCalled(); // 开层不算离开
+      await waitFor(() => expect(lightboxImg().getAttribute("src")).toBe("FULL_0"));
+      next();
+      expect(onClose).toHaveBeenCalledTimes(1); // 离开第 1 张
+      expect(loadOriginal).toHaveBeenCalledTimes(2);
+      expect(loadOriginal).toHaveBeenLastCalledWith(1);
+      await waitFor(() => expect(lightboxImg().getAttribute("src")).toBe("FULL_1"));
+      next();
+      expect(onClose).toHaveBeenCalledTimes(2); // 离开第 2 张
+      await waitFor(() => expect(lightboxImg().getAttribute("src")).toBe("FULL_2"));
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(onClose).toHaveBeenCalledTimes(3); // 关层离开第 3 张
+    });
+
+    it("翻到新图先显其缩略图（原图未到不空屏、不串图），原图到了再换", async () => {
+      const resolvers: Array<(v: string | null) => void> = [];
+      const loadOriginal = vi.fn(
+        (_i: number) => new Promise<string | null>((r) => resolvers.push(r)),
+      );
+      render(
+        <I18nProvider>
+          <ImageStrip images={[THUMB_A, THUMB_B]} loadOriginal={loadOriginal} />
+        </I18nProvider>,
+      );
+      fireEvent.click(document.querySelectorAll(".img-thumb")[0]!);
+      await act(async () => resolvers[0]!(FULL_A));
+      expect(lightboxImg().getAttribute("src")).toBe(FULL_A);
+      next();
+      // 新图原图未到：立即显示第 2 张缩略图（不是上一张的原图 FULL_A）
+      expect(lightboxImg().getAttribute("src")).toBe(THUMB_B);
+      await act(async () => resolvers[1]!("data:image/png;base64,FULL_B"));
+      expect(lightboxImg().getAttribute("src")).toBe("data:image/png;base64,FULL_B");
+    });
+
+    it("快翻：离开那张的原图迟到 → 作废，不顶掉当前图", async () => {
+      const resolvers: Array<(v: string | null) => void> = [];
+      const loadOriginal = vi.fn(
+        (_i: number) => new Promise<string | null>((r) => resolvers.push(r)),
+      );
+      render(
+        <I18nProvider>
+          <ImageStrip images={[THUMB_A, THUMB_B, THUMB_C]} loadOriginal={loadOriginal} />
+        </I18nProvider>,
+      );
+      fireEvent.click(document.querySelectorAll(".img-thumb")[0]!);
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      fireEvent.keyDown(window, { key: "ArrowRight" }); // 停在第 3 张
+      expect(loadOriginal.mock.calls.map((c) => c[0])).toEqual([0, 1, 2]);
+      expect(lightboxImg().getAttribute("src")).toBe(THUMB_C);
+      await act(async () => resolvers[2]!(FULL_A));
+      expect(lightboxImg().getAttribute("src")).toBe(FULL_A);
+      await act(async () => resolvers[0]!("STALE_0")); // 第 1 张迟到
+      await act(async () => resolvers[1]!("STALE_1")); // 第 2 张迟到
+      expect(lightboxImg().getAttribute("src")).toBe(FULL_A);
+      expect(lightboxImg().getAttribute("alt")).toBe("图片 3");
+    });
+
+    it("开层期间 images 变更到不再含当前张：视同关层——lightbox 卸载、onClose 释放，且不从陈旧下标复活", () => {
+      const onClose = vi.fn();
+      const loadOriginal = async () => null;
+      const tree = (images: readonly string[]) => (
+        <I18nProvider>
+          <ImageStrip images={images} loadOriginal={loadOriginal} onClose={onClose} />
+        </I18nProvider>
+      );
+      const { rerender } = render(tree([THUMB_A, THUMB_B, THUMB_C]));
+      const thumb = document.querySelectorAll<HTMLButtonElement>(".img-thumb")[2]!;
+      thumb.focus();
+      fireEvent.click(thumb);
+      expect(document.querySelector(".img-lightbox")).not.toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      // 当前张被 props 变更挤掉（只剩 1 张）
+      rerender(tree([THUMB_A]));
+      expect(document.querySelector(".img-lightbox")).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      // 当前张变成说明卡（不可放大）同理
+      fireEvent.click(document.querySelectorAll<HTMLButtonElement>(".img-thumb")[0]!);
+      expect(document.querySelector(".img-lightbox")).not.toBeNull();
+      rerender(tree(["（快照省略注记）"]));
+      expect(document.querySelector(".img-lightbox")).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(2);
+      // images 变回多图：陈旧下标不复活 lightbox
+      rerender(tree([THUMB_A, THUMB_B, THUMB_C]));
+      expect(document.querySelector(".img-lightbox")).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

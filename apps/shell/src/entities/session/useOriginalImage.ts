@@ -7,7 +7,9 @@
  * - 回执到达 → entry-image 消费者落槽 → 本 hook 的订阅者 resolve（null 哨兵 =
  *   库中无原图，立即 resolve null）；
  * - 超时（daemon 无该命令/断连）→ resolve null（维持缩略图，不永久挂起）；
- * - 关闭 → 命令面 releaseOriginalImage 清槽（原图生命周期 = 放大查看期）。
+ * - 离开当前张（lightbox 关闭 / 翻页走）→ 命令面 releaseOriginalImage 清槽 + 取消
+ *   在途等待者（原图生命周期 = 该张的放大查看期；等待者被取消后，这张的迟到回执
+ *   无人接，entry-image 消费者据此不落槽——否则快翻会留下一串无人释放的原图）。
  *
  * 为什么不用 effect 订阅 state：Promise 要在事件回调（点击）里 resolve，不能等
  * 下一次 render——等待表（consumers/entry-image 模块级 Map）在回执帧落槽刻由
@@ -55,6 +57,9 @@ export function useOriginalImage(entryId: string): {
     if (idx === null) return;
     openIndexRef.current = null;
     releaseOriginalImage(entryId, idx);
+    // 在途等待者一并取消：不取消的话等待者会挂到超时兜底（5s），期间这张的迟到回执
+    // 照样被当成「有人在等」而落槽——slot 刚被上面的命令清空又被回执填回来。
+    cancelOriginalImageWaiters(originalImageKey(entryId, idx), null);
   }, [entryId, releaseOriginalImage]);
 
   return { loadOriginal, release };
