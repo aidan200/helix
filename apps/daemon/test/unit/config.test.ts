@@ -55,14 +55,14 @@ describe("config（TP-CL1-4 + T2.3 AD-2 瘦身）", () => {
   test("④ 旧格式 model/apiKeys → legacy 读面（迁移入参；非法值静默丢弃）", () => {
     const file = makeFixtureHome(
       JSON.stringify({
-        model: "anthropic/claude-sonnet-4-5",
+        model: "anthropic/claude-sonnet-5-5",
         apiKeys: { anthropic: "sk-test-key", broken: 123 },
         port: 7333,
       }),
     );
     const { config, legacy } = loadConfig(file);
     expect(config).toEqual({});
-    expect(legacy.model).toBe("anthropic/claude-sonnet-4-5");
+    expect(legacy.model).toBe("anthropic/claude-sonnet-5-5");
     expect(legacy.apiKeys).toEqual({ anthropic: "sk-test-key" }); // 非 string 值丢弃
   });
 

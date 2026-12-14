@@ -72,8 +72,8 @@ describe("TP-1.5e②：setTools 守卫收敛（D12-4）", () => {
     const engine = makeBareAdapter();
     // setModel：未注入 resolveModelById → 缺省静态目录解析（构造期 L63 兑底，
     // 语义与 setTools 相反——不加守卫；builtin 目录含本 id）
-    engine.setModel("anthropic/claude-sonnet-4-5");
-    expect(engine.currentModel()).toBe("anthropic/claude-sonnet-4-5");
+    engine.setModel("anthropic/claude-sonnet-5-5");
+    expect(engine.currentModel()).toBe("anthropic/claude-sonnet-5-5");
     // setSystemPrompt：零注入依赖纯直通（不抛）
     engine.setSystemPrompt("直通提示");
   });

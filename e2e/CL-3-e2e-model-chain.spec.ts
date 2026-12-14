@@ -8,7 +8,7 @@
  *    菜单可用性口径下 provider 未配置的模型不在 P-3 菜单显示）；
  * ② builtin fallback 无外网（K-1）：daemon 注入死代理 HTTP(S)_PROXY →
  *    model.catalog 刷新全部失败（快失不超时）→ P-3 菜单列出 configured
- *    provider 分组（anthropic 在场）+ SQLite 默认读面（claude-sonnet-4-5
+ *    provider 分组（anthropic 在场）+ SQLite 默认读面（claude-sonnet-5-5
  *    DEFAULT 徽标 = model.get_default）；
  * ③ 首 turn 记录初始模型（fake/model）；
  * ④ set_model 下一 turn 生效 + in-flight 不变：慢速 turn2 流式中经 P-3 菜单
@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 const TARGET = "anthropic/claude-haiku-4-5";
-const DEFAULT_INIT = "anthropic/claude-sonnet-4-5";
+const DEFAULT_INIT = "anthropic/claude-sonnet-5-5";
 const NEW_DEFAULT = "openai/gpt-4.1";
 const API_KEY = "sk-e2e-test-key-1234";
 

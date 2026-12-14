@@ -469,7 +469,7 @@ describe("⑧ container 组合根装配（SubagentLauncher 真体接入点）", 
     try {
       expect(daemon.subagentLauncher).toBeInstanceOf(SubagentLauncher); // 真体接入 T2.1 调度
       // T2.3（AD-2）：模型位迁 SQLite 默认表——默认模型可读（builtin 兜底）
-      expect(daemon.model.getDefault().model).toBe("anthropic/claude-sonnet-4-5");
+      expect(daemon.model.getDefault().model).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await daemon.shutdown();
       rmSyncWindowsSafe(home);

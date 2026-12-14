@@ -148,7 +148,7 @@ describe("旧 config.json 启动迁移（AD-2 取代边界）", () => {
       cliOutput: new PassThrough(),
     });
     try {
-      expect(daemon.model.getDefault().model).toBe("anthropic/claude-sonnet-4-5"); // builtin 兜底
+      expect(daemon.model.getDefault().model).toBe("anthropic/claude-sonnet-5-5"); // builtin 兜底
       expect(existsSync(path.join(home, "auth.json"))).toBe(false);
     } finally {
       await daemon.shutdown();
@@ -169,7 +169,7 @@ describe("skipConfig 判定新语义（T2.3 定稿：engine 注入与否）", ()
     });
     try {
       expect(fake.subagentLauncher).toBeUndefined(); // Fake 形态：占位替身
-      expect(fake.model.getDefault().model).toBe("anthropic/claude-sonnet-4-5");
+      expect(fake.model.getDefault().model).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await fake.shutdown();
     }
@@ -186,8 +186,8 @@ describe("skipConfig 判定新语义（T2.3 定稿：engine 注入与否）", ()
       expect(prod.subagentLauncher).toBeDefined(); // 真体（默认模型 builtin 解析，无网络）
       // 真引擎 currentModel 可观测（AgentInstanceDto.model 填充链主实例槽位）
       const view = prod.registry.currentView();
-      expect(view.instances![0]!.model).toBe("anthropic/claude-sonnet-4-5");
-      expect(prod.system.getStatus().model).toBe("anthropic/claude-sonnet-4-5");
+      expect(view.instances![0]!.model).toBe("anthropic/claude-sonnet-5-5");
+      expect(prod.system.getStatus().model).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await prod.shutdown();
     }

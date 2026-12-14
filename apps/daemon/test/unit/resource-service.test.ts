@@ -317,9 +317,9 @@ describe("ResourceService：model 槽位", () => {
     const { service } = makeService();
     expect(service.modelSlot("main-session")).toBeUndefined();
 
-    await service.setModel("main-session", "anthropic/claude-sonnet-4-5");
-    expect(service.modelSlot("main-session")).toBe("anthropic/claude-sonnet-4-5");
-    expect((await service.list("main-session")).model).toBe("anthropic/claude-sonnet-4-5");
+    await service.setModel("main-session", "anthropic/claude-sonnet-5-5");
+    expect(service.modelSlot("main-session")).toBe("anthropic/claude-sonnet-5-5");
+    expect((await service.list("main-session")).model).toBe("anthropic/claude-sonnet-5-5");
     // kind 隔离：subagent 槽位不受影响
     expect(service.modelSlot("subagent-worker")).toBeUndefined();
 

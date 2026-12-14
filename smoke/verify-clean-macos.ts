@@ -66,7 +66,7 @@ export const DEFAULT_REPORT = join(root, "..", ".helix", "tmp", "helix-cl1-smoke
 /** 净化 PATH 缺省值：系统最小集（无 Bun/rg/node——干净机等效判据）。 */
 const DEFAULT_SANITIZED_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 /** 默认模型（model-provider DEFAULT_MODEL_ID 同源：builtin 兜底位）。 */
-const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-4-5" };
+const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-5-5" };
 /** 检索夹具唯一 token（结果断言锚点）。 */
 const SEARCH_TOKEN = "HELIX_CL1_SMOKE_TOKEN";
 /** ready/端口等待上限（真机首次启动 WebView 初始化可能偏慢）。 */

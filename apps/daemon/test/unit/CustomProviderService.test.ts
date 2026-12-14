@@ -80,7 +80,7 @@ function makeService(opts?: {
     config,
     registry,
     auth: makeAuth(opts?.configuredKeys ?? []),
-    defaultModel: makeDefaultModel(opts?.defaultModel ?? "anthropic/claude-sonnet-4-5"),
+    defaultModel: makeDefaultModel(opts?.defaultModel ?? "anthropic/claude-sonnet-5-5"),
   });
   return { service, config, registered };
 }

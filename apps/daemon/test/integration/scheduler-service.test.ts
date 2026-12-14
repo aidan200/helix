@@ -467,7 +467,7 @@ describe("K4：maxConcurrent/maxQueued 经 tmp home config.json 覆写生效", (
     try {
       writeFileSync(
         path.join(home, "config.json"),
-        JSON.stringify({ model: "anthropic/claude-sonnet-4-5", maxConcurrent: 2, maxQueued: 4 }),
+        JSON.stringify({ model: "anthropic/claude-sonnet-5-5", maxConcurrent: 2, maxQueued: 4 }),
         "utf8",
       );
       // 动态 import 避免与本文件顶部静态导入顺序耦合

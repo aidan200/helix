@@ -216,4 +216,4 @@ export const ORCH_TOOLS = [
   "task_fail_job",
 ];
 /** builtin 目录内模型（model-provider.DEFAULT_MODEL_ID 同源；hasModel 读面零网络）。 */
-export const ANY_MODEL = "anthropic/claude-sonnet-4-5";
+export const ANY_MODEL = "anthropic/claude-sonnet-5-5";

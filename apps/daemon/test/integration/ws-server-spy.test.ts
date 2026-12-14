@@ -209,7 +209,7 @@ describe("TP-CL6-3：ws-server 只转发不决策（spy）", () => {
       },
       getModel: async (sessionId) => {
         modelCalls.push(`get:${sessionId}`);
-        return { model: "moonshotai/kimi-k2", isDefault: false, defaultModel: "anthropic/claude-sonnet-4-5" };
+        return { model: "moonshotai/kimi-k2", isDefault: false, defaultModel: "anthropic/claude-sonnet-5-5" };
       },
       setThinking: async () => { throw new Error("spy 不装配模型链"); },
       catalog: async () => {
@@ -221,11 +221,11 @@ describe("TP-CL6-3：ws-server 只转发不决策（spy）", () => {
       },
       setThinkingDefault: async () => ({ previous: null }), setDefault: async (modelId) => {
         modelCalls.push(`setThinkingDefault: async () => ({ previous: null }), setDefault:${modelId}`);
-        return { previous: "anthropic/claude-sonnet-4-5" };
+        return { previous: "anthropic/claude-sonnet-5-5" };
       },
       getDefault: () => {
         modelCalls.push("getDefault");
-        return { model: "anthropic/claude-sonnet-4-5", thinkingDefault: null };
+        return { model: "anthropic/claude-sonnet-5-5", thinkingDefault: null };
       },
       authList: async () => [{ providerId: "moonshotai", configured: true, keyMasked: "····7f3a" }],
       authSetKey: async (providerId, apiKey) => {
@@ -314,14 +314,14 @@ describe("TP-CL6-3：ws-server 只转发不决策（spy）", () => {
       const modelGet = resultOf("model.get.result");
       expect(modelGet.sessionId).toBe("spy-s1"); // per-session 命令：目标会话 id（loadHistory 同构）
       expect(modelGet.channel).toBe("model");
-      expect(modelGet.payload).toEqual({ model: "moonshotai/kimi-k2", isDefault: false, defaultModel: "anthropic/claude-sonnet-4-5" });
+      expect(modelGet.payload).toEqual({ model: "moonshotai/kimi-k2", isDefault: false, defaultModel: "anthropic/claude-sonnet-5-5" });
 
       const refresh = resultOf("model.catalog_refresh.result");
       expect(refresh.sessionId).toBe("__system__"); // 全局命令：会话无关（session.list 同构）
       expect(refresh.payload).toEqual({ models: [{ ...catalogView }], refreshedAt: 1_760_000_100_000, source: "builtin", degraded: ["moonshotai: 拉取失败：ENOTFOUND"] }); // 降级说明字段；v0.11 能力位真实映射直透（T1.3）
 
-      expect(resultOf("model.set_default.result").payload).toEqual({ previous: "anthropic/claude-sonnet-4-5" });
-      expect(resultOf("model.get_default.result").payload).toEqual({ model: "anthropic/claude-sonnet-4-5", thinkingDefault: null }); // R7 全局兜底随行
+      expect(resultOf("model.set_default.result").payload).toEqual({ previous: "anthropic/claude-sonnet-5-5" });
+      expect(resultOf("model.get_default.result").payload).toEqual({ model: "anthropic/claude-sonnet-5-5", thinkingDefault: null }); // R7 全局兜底随行
       expect(resultOf("auth.list.result").payload).toEqual({ providers: [{ providerId: "moonshotai", configured: true, keyMasked: "····7f3a" }] });
       expect(resultOf("auth.set_key.result").payload).toEqual({ keyMasked: "····7f3a" });
       expect(resultOf("auth.delete_key.result").payload).toEqual({});

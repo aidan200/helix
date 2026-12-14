@@ -118,10 +118,10 @@ describe("DefaultModelStore（KV 包装：default_model 键 + builtin 兜底）"
   test("未设置 → stored undefined / current 走 fallback；set → 落 runtime_config 表；覆盖更新", async () => {
     const dbPath = createPaths(tmpHome()).dbPath();
     const queue = new WriteQueue(dbPath);
-    const store = new DefaultModelStore(new RuntimeConfigStore(queue), "anthropic/claude-sonnet-4-5");
+    const store = new DefaultModelStore(new RuntimeConfigStore(queue), "anthropic/claude-sonnet-5-5");
     try {
       expect(store.stored()).toBeUndefined();
-      expect(store.current()).toBe("anthropic/claude-sonnet-4-5"); // builtin 兜底
+      expect(store.current()).toBe("anthropic/claude-sonnet-5-5"); // builtin 兜底
       await store.set("anthropic/claude-haiku-4-5");
       expect(store.stored()).toBe("anthropic/claude-haiku-4-5");
       expect(store.current()).toBe("anthropic/claude-haiku-4-5");
@@ -208,14 +208,14 @@ describe("新会话继承默认（daemon 集成，真引擎构造期解析）", 
     });
     try {
       const before = await daemon.model.getDefault();
-      expect(before.model).toBe("anthropic/claude-sonnet-4-5"); // builtin 默认兜底
+      expect(before.model).toBe("anthropic/claude-sonnet-5-5"); // builtin 默认兜底
 
       const firstSession = daemon.registry.currentSessionId();
-      expect(daemon.registry.peek(firstSession)!.chatService.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect(daemon.registry.peek(firstSession)!.chatService.currentModel).toBe("anthropic/claude-sonnet-5-5");
 
       // 切默认 → 既有会话不跟随
       await daemon.model.setDefault("anthropic/claude-haiku-4-5");
-      expect(daemon.registry.peek(firstSession)!.chatService.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect(daemon.registry.peek(firstSession)!.chatService.currentModel).toBe("anthropic/claude-sonnet-5-5");
 
       // 新草稿会话 → 继承新默认（engineFor 构建期解析当前默认）
       // T4 转正复用注记：startDraftSession 命中零条目当前草稿时直接复用
@@ -231,7 +231,7 @@ describe("新会话继承默认（daemon 集成，真引擎构造期解析）", 
       // model.get：会话模型 ≠ 默认 → isDefault 区分（契约 C §1.1）
       const info = await daemon.model.getModel(firstSession);
       expect(info).toEqual({
-        model: "anthropic/claude-sonnet-4-5",
+        model: "anthropic/claude-sonnet-5-5",
         isDefault: false,
         defaultModel: "anthropic/claude-haiku-4-5",
       });

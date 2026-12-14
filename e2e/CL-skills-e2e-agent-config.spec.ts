@@ -34,7 +34,7 @@ import { shotEvidence, writeEvidence } from "./harness/evidence";
 /** 死代理：daemon 外网快失 → model.catalog builtin fallback（K-1 / CL-5 先例）。 */
 const DEAD_PROXY = { HTTP_PROXY: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9" };
 /** builtin 目录内模型（model-provider.DEFAULT_MODEL_ID 同源；hasModel 零网络）。 */
-const SLOT_MODEL = "anthropic/claude-sonnet-4-5";
+const SLOT_MODEL = "anthropic/claude-sonnet-5-5";
 
 function seedSkill(dir: string, name: string, description?: string): void {
   mkdirSync(dir, { recursive: true });

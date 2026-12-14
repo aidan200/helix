@@ -66,7 +66,7 @@ function makeRecordingEngine(seen: string[], firstChunkDelayMs = 20): PiAgentEng
   const models = buildModels();
   return new PiAgentEngineAdapter({
     profile: MainSessionProfile,
-    model: resolveConfigModel("anthropic/claude-sonnet-4-5", models),
+    model: resolveConfigModel("anthropic/claude-sonnet-5-5", models),
     apiKeys: { anthropic: "sk-test" },
     models,
     streamFnOverride: recordingStreamFn(seen, firstChunkDelayMs),
@@ -94,43 +94,43 @@ describe("set_model 下一 turn 生效（真引擎链，TDD 组4）", () => {
 
       // run 1：旧模型
       await daemon.chat.sendMessage("first");
-      expect(seen).toEqual(["anthropic/claude-sonnet-4-5"]);
-      expect(daemon.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect(seen).toEqual(["anthropic/claude-sonnet-5-5"]);
+      expect(daemon.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-5-5");
 
       // set_model：ack 形状 + currentModel 即时变更（下一 turn 生效语义）
       const outcome = await daemon.model.setModel(sid, "anthropic/claude-haiku-4-5");
       expect(outcome).toEqual({
         accepted: true,
         effective: "next-turn",
-        previous: "anthropic/claude-sonnet-4-5",
+        previous: "anthropic/claude-sonnet-5-5",
       });
       expect(daemon.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-haiku-4-5");
 
       // run 2：新模型生效
       await daemon.chat.sendMessage("second");
-      expect(seen).toEqual(["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"]);
+      expect(seen).toEqual(["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-4-5"]);
 
       // in-flight 不变：run 3 进行中（streamFn 已收到模型——loop config 已快照）
       // 切回旧模型 → run 3 仍完成于 haiku，run 4 起回到 sonnet
       const inFlight = daemon.chat.sendMessage("third");
       await until(() => seen.length === 3); // run 3 已开流（配置快照已定）
-      const midSwitch = daemon.model.setModel(sid, "anthropic/claude-sonnet-4-5");
+      const midSwitch = daemon.model.setModel(sid, "anthropic/claude-sonnet-5-5");
       await inFlight;
       await midSwitch;
       await daemon.chat.sendMessage("fourth");
       expect(seen).toEqual([
-        "anthropic/claude-sonnet-4-5",
+        "anthropic/claude-sonnet-5-5",
         "anthropic/claude-haiku-4-5",
         "anthropic/claude-haiku-4-5", // in-flight run：切换不打断
-        "anthropic/claude-sonnet-4-5", // 下一 turn 生效
+        "anthropic/claude-sonnet-5-5", // 下一 turn 生效
       ]);
 
       // model.get：切回默认后 isDefault=true；再切走 → false（语义双覆盖）
       const info = await daemon.model.getModel(sid);
       expect(info).toEqual({
-        model: "anthropic/claude-sonnet-4-5",
+        model: "anthropic/claude-sonnet-5-5",
         isDefault: true, // 会话模型 == 全局默认（builtin 兜底）
-        defaultModel: "anthropic/claude-sonnet-4-5",
+        defaultModel: "anthropic/claude-sonnet-5-5",
       });
       await daemon.model.setModel(sid, "anthropic/claude-haiku-4-5");
       expect((await daemon.model.getModel(sid)).isDefault).toBe(false); // ≠ 默认
@@ -175,7 +175,7 @@ describe("set_model 下一 turn 生效（真引擎链，TDD 组4）", () => {
       expect(daemon.registry.peek(a)!.chatService.currentModel).toBe("anthropic/claude-haiku-4-5");
       // B 会话不受影响：仍为各自引擎的装配模型（sonnet）
       const infoB = await daemon.model.getModel(b);
-      expect(infoB.model).toBe("anthropic/claude-sonnet-4-5");
+      expect(infoB.model).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await daemon.shutdown();
     }
@@ -187,7 +187,7 @@ describe("model.changed 广播（WS 集成，契约 C §2.1）", () => {
     const home = tmpHome();
     const daemon = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5" }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5" }),
       skipConfig: true,
       port: 0,
       cliInput: new PassThrough(),
@@ -219,7 +219,7 @@ describe("model.changed 广播（WS 集成，契约 C §2.1）", () => {
       expect(changed.payload).toEqual({
         sessionId: sid,
         model: "anthropic/claude-haiku-4-5",
-        previous: "anthropic/claude-sonnet-4-5",
+        previous: "anthropic/claude-sonnet-5-5",
         effective: "next-turn",
       });
       // 引擎观测面联动（fake 契约等价：setModel 即时改观测值）
@@ -233,7 +233,7 @@ describe("model.changed 广播（WS 集成，契约 C §2.1）", () => {
       expect(spawned.status === "run" || spawned.status === "queued").toBe(true);
       const agentId = spawned.status === "run" || spawned.status === "queued" ? spawned.agentId : "";
       const subInstance = daemon.registry.currentView().instances!.find((i) => i.instanceId === agentId);
-      expect(subInstance?.model).toBe("anthropic/claude-sonnet-4-5");
+      expect(subInstance?.model).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       ws?.close();
       await daemon.shutdown();

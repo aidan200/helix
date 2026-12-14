@@ -271,7 +271,7 @@ describe("thinking.changed 广播（WS 集成，契约 ①）", () => {
     const home = tmpHome();
     const daemon = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5" }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5" }),
       skipConfig: true,
       port: 0,
       cliInput: new PassThrough(),
@@ -327,7 +327,7 @@ describe("thinking.changed 广播（WS 集成，契约 ①）", () => {
     const home = tmpHome();
     const daemon = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5" }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5" }),
       skipConfig: true,
       port: 0,
       cliInput: new PassThrough(),
@@ -387,7 +387,13 @@ describe("生产组合根接线（TR-TEST-5：buildSessionStack 生产路径，�
     try {
       const sid = daemon.registry.currentSessionId();
       const chatService = daemon.registry.peek(sid)!.chatService;
-      // 缺省：无覆盖无槽位 → 默认关（claude-sonnet-4-5 reasoning=true，全链未配置 = 不传 reasoning）
+      // 钳制前提显式化（pi-ai 1.10.0 升级批）：全局兜底模型已换为 sonnet-5-5（原生支持
+      // xhigh，不再被钳）——本用例验证的是「超出能力→钳制」，故把当前会话直接切到
+      // haiku-4-5（真目录内 xhigh 无映射 → 钳到 high；会话级 model.set 立即生效，
+      // 而 setDefault 只对新会话生效改不到本会话），便用例不再耦合 DEFAULT_MODEL_ID。
+      await daemon.model.setModel(sid, "anthropic/claude-haiku-4-5");
+      expect(chatService.currentModel).toBe("anthropic/claude-haiku-4-5");
+      // 缺省：无覆盖无槽位 → 默认关（haiku-4-5 reasoning=true，全链未配置 = 不传 reasoning）
       expect(chatService.currentThinking).toEqual({ override: null, effective: null });
 
       // 槽位读面（T1.3 落地前缺省 = 未配置；本用例直写 resource_state 验证读面接通）
@@ -410,8 +416,9 @@ describe("生产组合根接线（TR-TEST-5：buildSessionStack 生产路径，�
 describe("setModel 后 thinking.changed 重广播（WS 集成；换模只改 effective 不改 override，AD-3）", () => {
   test("model.set 成功 → 订阅连接在 model.changed 后收到 thinking.changed（override 不变、effective 按新模型重算）", async () => {
     const home = tmpHome();
-    // 生产模式（真引擎 + 真目录）：sonnet-4-5（xhigh 无显式映射 → 钳到 high）
-    // → opus-4-7（map {xhigh:"xhigh"} → xhigh 生效）——重算面可观测
+    // 生产模式（真引擎 + 真目录）：会话切到 haiku-4-5（xhigh 无映射 → 钳到 high；
+    // 全局兜底 sonnet-5-5 原生支持 xhigh，不能光当钳制前提）
+    // → model.set opus-4-7（map {xhigh:"xhigh"} → xhigh 生效）——重算面可观测
     const daemon = await createTestDaemon({
       home,
       skipConfig: true,
@@ -419,6 +426,10 @@ describe("setModel 后 thinking.changed 重广播（WS 集成；换模只改 eff
       cliInput: new PassThrough(),
       cliOutput: new PassThrough(),
     });
+    // 钳制前提：握手前把会话切到 haiku-4-5（会话级 model.set 立即生效；setDefault 只对
+    // 新会话生效）。必须在 WS 握手前做——换模会广播一帧 thinking.changed，握手后再切
+    // 会污染下方的帧索引断言（[0]=钳制首帧、[1]=重算帧）。
+    await daemon.model.setModel(daemon.registry.currentSessionId(), "anthropic/claude-haiku-4-5");
     const url = `ws://127.0.0.1:${daemon.ws.port}`;
     const token = readFileSync(path.join(home, "dev-token"), "utf8");
     let ws: WebSocket | undefined;
@@ -436,7 +447,7 @@ describe("setModel 后 thinking.changed 重广播（WS 集成；换模只改 eff
       await until(() => frames.some((f) => f.type === "session.snapshot"));
       const sid = daemon.registry.currentSessionId();
 
-      // 前置：thinking.set xhigh → sonnet-4-5 钳到 high（首帧 thinking.changed）
+      // 前置：thinking.set xhigh → haiku-4-5 钳到 high（首帧 thinking.changed）
       ws.send(JSON.stringify({ v: PROTOCOL_VERSION, sessionId: sid, type: "thinking.set", payload: { level: "xhigh" } }));
       await until(() => frames.some((f) => f.type === "thinking.changed"));
       expect(frames.find((f) => f.type === "thinking.changed")!.payload).toEqual({ override: "xhigh", effective: "high" });
@@ -459,7 +470,7 @@ describe("setModel 后 thinking.changed 重广播（WS 集成；换模只改 eff
   test("引擎未实现观测面（currentThinking undefined）→ setModel 后不广播 thinking.changed（additive 缺省形态不变）", async () => {
     const home = tmpHome();
     // 最小引擎 stub：实现模型面但不实现 currentThinking（旧引擎 additive 形态）
-    const engine = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5" });
+    const engine = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5" });
     (engine as unknown as { currentThinking: undefined }).currentThinking = undefined;
     const daemon = await createTestDaemon({
       home,

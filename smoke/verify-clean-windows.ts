@@ -55,7 +55,7 @@ const CODEGRAPH_CMD = join(RESOURCES_DIR, "codegraph", "bin", "codegraph.cmd");
 /** 净化 PATH（win：System32 最小集——无 bun/rg/node）。 */
 const SANITIZED_PATH = "C:\\Windows\\System32";
 
-const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-4-5" };
+const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-5-5" };
 const PROBE_TIMEOUT_MS = 20_000;
 const SMOKE_PORT = 17399;
 

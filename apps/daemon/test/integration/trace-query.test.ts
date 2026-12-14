@@ -129,10 +129,10 @@ interface Rig {
   sessionId: string;
 }
 
-/** 组合根全链装配 + 握手（engine 初始模型 anthropic/claude-sonnet-4-5 → spawn 透传/切模 from 同源）。 */
+/** 组合根全链装配 + 握手（engine 初始模型 anthropic/claude-sonnet-5-5 → spawn 透传/切模 from 同源）。 */
 async function makeRig(home: string, opts: { initialModel?: string; replies?: { text: string }[] } = {}): Promise<Rig> {
   const engine = new FakeAgentEngine({
-    initialModel: opts.initialModel ?? "anthropic/claude-sonnet-4-5",
+    initialModel: opts.initialModel ?? "anthropic/claude-sonnet-5-5",
     replies: opts.replies,
   });
   const daemon = await createTestDaemon({
@@ -164,7 +164,7 @@ async function makeRig(home: string, opts: { initialModel?: string; replies?: { 
 
 /**
  * 混合现场：主实例一轮对话 + 两个 Sub（首个运行中 / 次个 killed）+
- * 一次 model.set（anthropic/claude-sonnet-4-5 → anthropic/claude-haiku-4-5）；落盘屏障后返回。
+ * 一次 model.set（anthropic/claude-sonnet-5-5 → anthropic/claude-haiku-4-5）；落盘屏障后返回。
  * T10a：spawn id = agent-<唯一串>——返回捕获值供断言（不硬编码 agent-N）。
  */
 async function seedMixedSession(rig: Rig): Promise<{ agent1: string; agent2: string }> {
@@ -391,7 +391,7 @@ describe("③ 三发布点落盘断言（F5.7 锚 1-2 / F5.9 锚 1；T4：主 in
       expect(mainSnap.profileSnapshot.systemPrompt.startsWith(MAIN_SESSION_SYSTEM_PROMPT)).toBe(true); // base 全文非引用（组装产物前缀）
       expect(mainSnap.profileSnapshot.systemPrompt).toContain("可用工具："); // 组装产物（T2 三段组装器）
       expect(mainSnap.profileSnapshot.tools).toContain("bash");
-      expect(mainSnap.profileSnapshot.model).toBe("anthropic/claude-sonnet-4-5"); // 创建时引擎观测值
+      expect(mainSnap.profileSnapshot.model).toBe("anthropic/claude-sonnet-5-5"); // 创建时引擎观测值
       expect(mainSnap.profileSnapshot.compaction?.enabled).toBe(true);
       expect(mainSnap.profileSnapshot.hooks).toEqual(["steer", "minimal"]);
 
@@ -405,13 +405,13 @@ describe("③ 三发布点落盘断言（F5.7 锚 1-2 / F5.9 锚 1；T4：主 in
         expect(p.profileSnapshot.systemPrompt.startsWith(SUBAGENT_SYSTEM_PROMPT)).toBe(true); // base 全文（组装产物前缀）
         expect(p.profileSnapshot.systemPrompt).toContain("可用工具：");
         // 两级链（T12 砍 spawn 会话快照级）：profile 槽位（未声明）?? subagent-worker
-        // kind 槽位（未设）?? 全局兜底（anthropic/claude-sonnet-4-5）
-        expect(p.profileSnapshot.model).toBe("anthropic/claude-sonnet-4-5");
+        // kind 槽位（未设）?? 全局兜底（anthropic/claude-sonnet-5-5）
+        expect(p.profileSnapshot.model).toBe("anthropic/claude-sonnet-5-5");
         // 同源判据：与该实例 agent.spawned 透传 model 同值（组合根两级链解析产物）
         const spawned = subEvents.events.find(
           (e) => e.type === "agent.spawned" && (e.payload as { agentId: string }).agentId === p.instanceId,
         )!;
-        expect((spawned.payload as { model?: string }).model).toBe("anthropic/claude-sonnet-4-5");
+        expect((spawned.payload as { model?: string }).model).toBe("anthropic/claude-sonnet-5-5");
       }
 
       // ── model.changed（model.set 发布点；from/to 正确）──
@@ -419,7 +419,7 @@ describe("③ 三发布点落盘断言（F5.7 锚 1-2 / F5.9 锚 1；T4：主 in
       expect(changes.events.length).toBe(1);
       expect(changes.events[0]!.payload).toEqual({
         instanceId: mainId,
-        from: "anthropic/claude-sonnet-4-5", // 切换前引擎观测值
+        from: "anthropic/claude-sonnet-5-5", // 切换前引擎观测值
         to: "anthropic/claude-haiku-4-5",
       });
     } finally {
@@ -505,7 +505,7 @@ describe("④ 实例面板 fold：主 + 多 Sub 混合会话 → InstanceRecord 
       expect(typeof main.eventCount).toBe("number");
       expect(main.eventCount as number).toBeGreaterThan(0);
       expect((main.modelTimeline as { from: string; to: string }[]).map((c) => [c.from, c.to])).toEqual([
-        ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"],
+        ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-4-5"],
       ]);
       expect(main.currentModel).toBe("anthropic/claude-haiku-4-5");
       // U2 观测态帧级透传（DTO 逐字段拷贝曾漏 displayState → 面板降级旧词汇「运行中」）
@@ -518,8 +518,8 @@ describe("④ 实例面板 fold：主 + 多 Sub 混合会话 → InstanceRecord 
       expect(sub1.status).toBe("running"); // 占位 runner：无终态
       expect(sub1.task).toBe("任务一");
       expect(sub1.snapshotMissing).toBe(false);
-      expect((sub1.snapshot as { model: string }).model).toBe("anthropic/claude-sonnet-4-5");
-      expect(sub1.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect((sub1.snapshot as { model: string }).model).toBe("anthropic/claude-sonnet-5-5");
+      expect(sub1.currentModel).toBe("anthropic/claude-sonnet-5-5");
       expect(sub1.modelTimeline).toBeUndefined(); // 单发 Sub 无变更
       expect(sub1.displayState).toBe("active"); // subagent 窗口/事件态直译（running→active）
 
@@ -558,7 +558,7 @@ describe("⑤ 重启回填（F5.8 / F5.7 锚 3）：恢复实例 model 非缺失
         const view = rig2.daemon.registry.currentView();
         const restored = view.instances!.find((i) => i.instanceId === agent1);
         expect(restored).toBeDefined();
-        expect(restored!.model).toBe("anthropic/claude-sonnet-4-5"); // spawn 时刻快照，非重启后引擎现值
+        expect(restored!.model).toBe("anthropic/claude-sonnet-5-5"); // spawn 时刻快照，非重启后引擎现值
 
         // ② 重启前实例的 instantiated / model.changed 经 trace.query 可读
         const inst = await rig2.client.traceQuery({ sessionId: sid, types: ["agent.instantiated", "agent.model.changed"] });
@@ -576,10 +576,10 @@ describe("⑤ 重启回填（F5.8 / F5.7 锚 3）：恢复实例 model 非缺失
         expect(main.snapshotMissing).toBe(false);
         expect((main.snapshot as { systemPrompt: string }).systemPrompt.startsWith(MAIN_SESSION_SYSTEM_PROMPT)).toBe(true); // M6 T3：组装快照 = base 前缀 + 动态段
         expect((main.modelTimeline as { from: string; to: string }[]).map((c) => [c.from, c.to])).toEqual([
-          ["anthropic/claude-sonnet-4-5", "anthropic/claude-haiku-4-5"],
+          ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-4-5"],
         ]);
         const sub1 = inst.instances.find((i) => i.instanceId === agent1)!;
-        expect((sub1.snapshot as { model: string }).model).toBe("anthropic/claude-sonnet-4-5");
+        expect((sub1.snapshot as { model: string }).model).toBe("anthropic/claude-sonnet-5-5");
         // U2：重启后冷会话（无活跃轮/无 Sub 在跑）→ main 编译 idle
         // （与用例④的 active 互补——帧级覆盖编译两分支）
         expect(main.displayState).toBe("idle");

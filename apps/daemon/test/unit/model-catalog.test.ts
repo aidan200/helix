@@ -449,6 +449,28 @@ describe("modelsView / resolveModel（引擎装配面）", () => {
     expect(catalog.resolveModel("anthropic/claude-remote-only")!.id).toBe("claude-remote-only");
     expect(catalog.resolveModel("anthropic/none")).toBeUndefined();
   });
+
+  test("modelsView().login 透传第四参 options（agentName/getDeviceId 不得在视图层被丢——订阅登录上报面）", async () => {
+    // 防回归：pi-ai 1.10.0 升级批顺带修复——旧实现箭头函数只声明三参，
+    // createAuthFlow 传入的 LoginOptions{agentName,getDeviceId} 经 modelsView()
+    // 被静默丢弃（provider 上报面缺 helix 标识与设备 id）。
+    const captured: unknown[] = [];
+    const loginOptions = { agentName: "helix", getDeviceId: () => "device-xyz" };
+    const interaction = { prompt: async () => "", notify: () => {} } as never;
+    const fakeBase = {
+      ...fakeModels(),
+      login: async (...args: unknown[]) => {
+        captured.push(args);
+        return { type: "oauth" } as never;
+      },
+    } as unknown as ReturnType<typeof builtinModels>;
+    const catalog = new ModelCatalog({ models: fakeBase, providers: [] });
+    await catalog.modelsView().login("openai-codex", "oauth", interaction, loginOptions);
+    expect(captured).toHaveLength(1);
+    // 四参原样透传：providerId / type / interaction / options 同引用到达底座
+    expect(captured[0]).toEqual(["openai-codex", "oauth", interaction, loginOptions]);
+    expect((captured[0] as unknown[])[3]).toBe(loginOptions); // 同引用（非拷贝/非 undefined）
+  });
 });
 
 // ── thinking 批②（AD-4②，T1.3）：CatalogModel 防腐能力位映射（snapshot() 单点） ──

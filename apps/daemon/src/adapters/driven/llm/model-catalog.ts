@@ -278,7 +278,7 @@ export class ModelCatalog implements ModelCatalogPort {
       getAvailable: (providerId, options) => catalog.base.getAvailable(providerId, options),
       getAuth: (providerIdOrModel, overrides) =>
         catalog.base.getAuth(providerIdOrModel as never, overrides),
-      login: (providerId, type, interaction) => catalog.base.login(providerId, type, interaction),
+      login: (providerId, type, interaction, options) => catalog.base.login(providerId, type, interaction, options),
       logout: (providerId, options) => catalog.base.logout(providerId, options),
       stream: (model, context, options) => catalog.base.stream(model, context, options),
       complete: (model, context, options) => catalog.base.complete(model, context, options),

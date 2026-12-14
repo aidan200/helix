@@ -78,7 +78,7 @@ describe("ResourceStateStore（resource_state 表，WriteQueue 单写通道）",
     const q1 = new WriteQueue(dbPath);
     const s1 = new ResourceStateStore(q1);
     await s1.upsert("main-session", "tool", "read", false);
-    await s1.setModelSlot("main-session", "anthropic/claude-sonnet-4-5");
+    await s1.setModelSlot("main-session", "anthropic/claude-sonnet-5-5");
     await q1.close();
 
     // 同一 db 重开（模拟 daemon 重启）：SCHEMA_SQL IF NOT EXISTS 幂等，值完整读回
@@ -86,7 +86,7 @@ describe("ResourceStateStore（resource_state 表，WriteQueue 单写通道）",
     const s2 = new ResourceStateStore(q2);
     try {
       expect(s2.get("main-session", "tool", "read")?.enabled).toBe(false);
-      expect(s2.modelSlot("main-session")).toBe("anthropic/claude-sonnet-4-5");
+      expect(s2.modelSlot("main-session")).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await q2.close();
     }
@@ -100,14 +100,14 @@ describe("ResourceStateStore（resource_state 表，WriteQueue 单写通道）",
     try {
       expect(store.modelSlot("main-session")).toBeUndefined();
 
-      await store.setModelSlot("main-session", "anthropic/claude-sonnet-4-5");
-      expect(store.modelSlot("main-session")).toBe("anthropic/claude-sonnet-4-5");
+      await store.setModelSlot("main-session", "anthropic/claude-sonnet-5-5");
+      expect(store.modelSlot("main-session")).toBe("anthropic/claude-sonnet-5-5");
       // model 型行 enabled 恒 1（设计裁决：model 槽位不承载启停语义）
       expect(store.list("main-session", "model")).toEqual([
         {
           profileKind: "main-session",
           resourceType: "model",
-          name: "anthropic/claude-sonnet-4-5",
+          name: "anthropic/claude-sonnet-5-5",
           enabled: true,
           updatedAt: expect.any(String) as unknown as string,
         },

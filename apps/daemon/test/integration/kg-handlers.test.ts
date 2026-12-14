@@ -495,7 +495,7 @@ describe("kg 六命令族 I 层（真 service 栈 + tmp 库 + ws 路由）", () 
     const home = mkdtempSync(path.join(tmpdir(), "helix-kg-container-home-"));
     const daemon = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5", replies: [] }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5", replies: [] }),
       skipConfig: true,
       skipLock: true,
       port: 0,

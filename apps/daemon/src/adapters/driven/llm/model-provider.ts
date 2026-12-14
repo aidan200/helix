@@ -20,7 +20,7 @@ import type { StreamFn } from "@earendil-works/pi-agent-core";
  * builtin 默认模型（AD-2：config 瘦身后 model 位迁 SQLite 默认表，
  * 未设置时的 builtin 兜底；config.json 模板示例同源）。
  */
-export const DEFAULT_MODEL_ID = "anthropic/claude-sonnet-4-5";
+export const DEFAULT_MODEL_ID = "anthropic/claude-sonnet-5-5";
 
 /** 构建全部静态 provider 目录（builtinModels，providers/all）。 */
 export function buildModels(): Models {

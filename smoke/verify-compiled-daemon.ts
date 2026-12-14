@@ -41,7 +41,7 @@ import { platformSpec, resolvePlatformArg } from "../scripts/desktop-platform";
 const root = join(import.meta.dir, "..");
 const DEV_ENTRY = join(root, "apps/daemon/src/main.ts");
 /** 默认模型（model-provider.DEFAULT_MODEL_ID 同源：builtin 兜底位）。 */
-const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-4-5" };
+const DEFAULT_MODEL = { provider: "anthropic", id: "claude-sonnet-5-5" };
 /** 探针 (a) 子进程任务文本。 */
 const CHILD_TASK = "等价验证探测任务：直接按 closure 协议收口";
 /** ready 行握手超时（contracts/sidecar-lifecycle.md §2：15s 机械判据）。 */

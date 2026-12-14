@@ -114,7 +114,7 @@ function makeCapturingEngine(seen: Array<{ systemPrompt?: string; tools: string[
   });
   return new PiAgentEngineAdapter({
     profile: MainSessionProfile,
-    model: resolveConfigModel("anthropic/claude-sonnet-4-5", buildModels()),
+    model: resolveConfigModel("anthropic/claude-sonnet-5-5", buildModels()),
     apiKeys: { anthropic: "sk-test" },
     models: buildModels(),
     streamFnOverride: streamFn,
@@ -287,10 +287,10 @@ describe("main model 槽位：读面生效 + 活跃 runtime 不强推（M6 T2 �
     });
     try {
       const sid = daemon1.registry.currentSessionId();
-      expect(daemon1.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect(daemon1.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-5-5");
       await daemon1.resource.setModel("main-session", "anthropic/claude-haiku-4-5");
       // 活跃 runtime 不强推：currentModel 观测值不变（下一装配/新会话生效）
-      expect(daemon1.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-4-5");
+      expect(daemon1.registry.peek(sid)!.chatService.currentModel).toBe("anthropic/claude-sonnet-5-5");
     } finally {
       await daemon1.shutdown();
     }

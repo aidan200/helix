@@ -38,7 +38,7 @@ function thinkingRows(home: string): Promise<readonly unknown[]> {
 describe("跨冷恢复（F1.5 / NFR-3）", () => {
   test("重启后覆盖重建 + SessionStateView 携带 thinking；model 覆盖仍不恢复；零新事件流", async () => {
     const home = tmpHome();
-    const engine1 = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5", replies: [{ text: "首条回复。" }] });
+    const engine1 = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5", replies: [{ text: "首条回复。" }] });
     const d1 = await createTestDaemon({
       home,
       engine: engine1,
@@ -59,7 +59,7 @@ describe("跨冷恢复（F1.5 / NFR-3）", () => {
     expect(await thinkingRows(home)).toHaveLength(1); // 覆盖事件经单写队列落盘一行
 
     // 重启：RestoreService 回放重建（同 --home）
-    const engine2 = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5", replies: [{ text: "重启后回复。" }] });
+    const engine2 = new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5", replies: [{ text: "重启后回复。" }] });
     const d2 = await createTestDaemon({
       home,
       engine: engine2,
@@ -73,7 +73,7 @@ describe("跨冷恢复（F1.5 / NFR-3）", () => {
       // ① thinking 覆盖跨冷恢复：快照携带且与重启前一致（UI 与引擎一致）
       expect(viewAfter.thinking).toEqual(viewBefore.thinking);
       // ② 负断言钉死：model 覆盖仍不恢复（≠ thinking 语义，AD-4③/F-5）
-      expect(viewAfter.model).toBe("anthropic/claude-sonnet-4-5");
+      expect(viewAfter.model).toBe("anthropic/claude-sonnet-5-5");
       expect(viewAfter.model).not.toBe(viewBefore.model);
       // ③ 恢复铁律：零新事件流零落盘（回放不追加 domain_events 行）
       expect(await thinkingRows(home)).toHaveLength(1);
@@ -88,7 +88,7 @@ describe("跨冷恢复（F1.5 / NFR-3）", () => {
     const home = tmpHome();
     const d1 = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5", replies: [{ text: "r1" }] }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5", replies: [{ text: "r1" }] }),
       skipConfig: true,
       port: 0,
       cliInput: new PassThrough(),
@@ -102,7 +102,7 @@ describe("跨冷恢复（F1.5 / NFR-3）", () => {
 
     const d2 = await createTestDaemon({
       home,
-      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-4-5" }),
+      engine: new FakeAgentEngine({ initialModel: "anthropic/claude-sonnet-5-5" }),
       skipConfig: true,
       port: 0,
       cliInput: new PassThrough(),
