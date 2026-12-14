@@ -6,7 +6,7 @@ import type {
   Context,
   ExecutionToolContext,
 } from "../vendor/pi-harness";
-import { BACKGROUND_CONTEXT } from "../vendor/pi-harness";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "../vendor/pi-harness";
 import {
   CODEMODE_TOOL_NAME,
   createCodemodeTool,
@@ -36,6 +36,7 @@ function invocation(id: string): AgentHarnessToolInvocation {
 async function runCodemode(
   tool: AgentHarnessTool<ExecutionToolContext>,
   code: string,
+  chordContext: Context = BACKGROUND_CONTEXT,
 ): Promise<AgentToolResult<unknown>> {
   return tool.execute(
     "test-call",
@@ -43,7 +44,7 @@ async function runCodemode(
     () => {},
     {} as ExecutionToolContext,
     invocation("test-call"),
-    BACKGROUND_CONTEXT,
+    chordContext,
   );
 }
 
@@ -275,6 +276,52 @@ describe("CodemodeTool（真沙箱往返）", () => {
       .filter((c) => c.type === "text")
       .map((c) => c.text);
     expect(texts.some((t) => t?.includes("脚本失败") === true)).toBe(true);
+  });
+
+  test("外层轮 abort：第 6 句 chord Context 的 abortSignal 接到沙箱——脚本在飞中被中止（非等超时）", async () => {
+    // 判别器 = 嵌套调用是否收到 abort：修复前 execute 只声明 4 参，第 6 参被丢弃 →
+    // sandbox.execute 无 signal → 外层 abort 时脚本本体靠 finally close 兑底被杀，
+    // 但脚本发起的嵌套调用（bash/read 等）仍在跑直到自身结束。
+    let nestedSawAborted = false;
+    const slowTool: AgentHarnessTool<ExecutionToolContext> = {
+      name: "slow",
+      label: "slow",
+      description: "阻塞直到 abort",
+      parameters: { type: "object", properties: {} } as never,
+      async execute(_id, _params, _onUpdate, _ctx, _inv, chordContext) {
+        await new Promise<void>((resolve) => {
+          if (chordContext.abortSignal?.aborted) {
+            resolve();
+            return;
+          }
+          chordContext.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+        });
+        nestedSawAborted = chordContext.abortSignal?.aborted === true;
+        return textResult("released");
+      },
+    };
+    const tool = createCodemodeTool({ getTools: () => [slowTool], timeoutMs: 10_000 });
+    const controller = new AbortController();
+    const pending = runCodemode(
+      tool,
+      `return await tools.slow();`,
+      withAbortSignal(controller.signal, BACKGROUND_CONTEXT),
+    );
+    // 让 worker 起跑并进入嵌套调用后再 abort
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const t0 = performance.now();
+    controller.abort();
+    const result = await pending;
+    const elapsed = performance.now() - t0;
+    expect(result.isError).toBe(true);
+    expect(nestedSawAborted).toBe(true);
+    expect(elapsed).toBeLessThan(3_000);
+  });
+
+  test("无 abort 的正常路径：第 6 参 BACKGROUND_CONTEXT（无 signal）行为不变", async () => {
+    const tool = createCodemodeTool({ getTools: () => [echoTool] });
+    const result = await runCodemode(tool, `return await tools.echo({ v: "ok" });`);
+    expect(result.isError).toBe(false);
   });
 
   test("工具名 = CODEMODE_TOOL_NAME（排除集自引用一致）", () => {

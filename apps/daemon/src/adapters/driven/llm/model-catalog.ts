@@ -260,44 +260,33 @@ export class ModelCatalog implements ModelCatalogPort {
   }
 
   /**
-   * 合并视图 Models（引擎装配用：getModels/getModel 读合并面，其余方法
-   * 全部显式直透底座——底座是原型链实例，对象展开会丢方法）。
+   * 合并视图 Models（引擎装配用：getModels/getModel 读合并面，其余方法全部
+   * 直透底座）。
+   *
+   * 实现形态 = Proxy 转发（非手写逐方法透传）：除 getModels/getModel 两个
+   * 合并读面覆写外，任何方法/属性读取均绑回底座（this=base，原型链实例的
+   * 私有字段可读），全参透传——上游 Models 接口新增方法自动跟随，不会像
+   * 手写代理那样静默丢一个（login 丢第四参 / setProvider 漏透传的回源模式）。
    */
   modelsView(): Models {
     const catalog = this;
-    return {
-      getProviders: () => catalog.base.getProviders(),
-      getProvider: (id) => catalog.base.getProvider(id),
+    const overrides: Partial<Record<keyof Models, unknown>> = {
       getModels: (providerId?: string) =>
         providerId === undefined
           ? catalog.mergedModels()
           : mergeModels(catalog.base.getModels(providerId), catalog.overlayOf(providerId)),
       getModel: (providerId: string, id: string) => catalog.resolveIn(providerId, id),
-      refresh: (options) => catalog.base.refresh(options),
-      checkAuth: (providerId, options) => catalog.base.checkAuth(providerId, options),
-      getAvailable: (providerId, options) => catalog.base.getAvailable(providerId, options),
-      getAuth: (providerIdOrModel, overrides) =>
-        catalog.base.getAuth(providerIdOrModel as never, overrides),
-      login: (providerId, type, interaction, options) => catalog.base.login(providerId, type, interaction, options),
-      logout: (providerId, options) => catalog.base.logout(providerId, options),
-      stream: (model, context, options) => catalog.base.stream(model, context, options),
-      complete: (model, context, options) => catalog.base.complete(model, context, options),
-      streamSimple: (model, context, options) => catalog.base.streamSimple(model, context, options),
-      completeSimple: (model, context, options) => catalog.base.completeSimple(model, context, options),
-      fetchDeferred: (model, handle, options) => catalog.base.fetchDeferred(model, handle, options),
-      cancelDeferred: (model, handle, options) => catalog.base.cancelDeferred(model, handle, options),
-      streamDeferred: (model, handle, options) => catalog.base.streamDeferred(model, handle, options),
-      // pi-ai 1.0.0 Models 新面（image/classifier 型目录）：底座透传（缺方法
-      // 的底座实现天然 undefined 语义——Models 接口部分声明为可选）。helix
-      // 消费面尚未用这些面，透传不改变行为（升级批次 1）。
-      getModelsOfType: catalog.base.getModelsOfType?.bind(catalog.base),
-      getModelOfType: catalog.base.getModelOfType?.bind(catalog.base),
-      getAllModels: catalog.base.getAllModels?.bind(catalog.base),
-      getAvailableOfType: catalog.base.getAvailableOfType?.bind(catalog.base),
-      getAllAvailable: catalog.base.getAllAvailable?.bind(catalog.base),
-      generateImages: catalog.base.generateImages?.bind(catalog.base),
-      classify: catalog.base.classify?.bind(catalog.base),
     };
+    return new Proxy(catalog.base, {
+      get(target, prop, receiver) {
+        if (prop in overrides) return overrides[prop as keyof Models];
+        const value = Reflect.get(target, prop, target);
+        // 方法绑回底座：view.method() 调用时 this 必须是 base（pi-ai Models
+        // 原型链实例内部 this.#private 读在 this 错位时抛 TypeError）
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+      has: (target, prop) => prop in overrides || Reflect.has(target, prop),
+    });
   }
 
   /** "provider/model-id" → 完整 Model（合并面解析；未知 undefined）。 */

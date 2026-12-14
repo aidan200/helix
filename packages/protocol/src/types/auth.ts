@@ -47,6 +47,12 @@ export type AuthPromptPayload =
       type: "select";
       message: string;
       options: { id: string; label: string; description?: string }[];
+      /**
+       * 提供方推荐项（options 之一的 id；缺省 = 无推荐）——pi-ai 1.10.0 已在
+       * Anthropic 登录（Browser / Copy code 二选一）标 Browser 为推荐。UI 可据此
+       * 视觉标出推荐项；不改变「点选即回填」交互（不自动代答——选择权在用户）。
+       */
+      default?: string;
     }
   | { type: "manual_code"; message: string; placeholder?: string };
 

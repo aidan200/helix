@@ -27,9 +27,14 @@ import { BACKGROUND_CONTEXT, withAbortSignal } from "../../tools/vendor/pi-harne
  *
  * 嵌套调用执行面：直接调 harness 工具六参 execute（同 executor 共享
  * context——env 沙箱/写钩子全数生效）；沙箱的中止信号透传为 chord Context。
+ * abort 链路：外层工具轮第 6 参 chord Context.abortSignal → sandbox.execute
+ * { signal } → 沙箱合并「外层 abort ∪ 超时/终止」后经嵌套桥 contextOfSignal
+ * 下发到每个在飞嵌套调用——用户点「停止」时脚本与其发起的 bash/read 同步中止
+ * （不是靠 finally close 兑底杀 worker：那只停脚本本体，嵌套子进程仍在跑）。
  * v1 边界：不经 agent 管线（beforeToolCall 钩子面不嵌套）——由下方排除集
- * 兜住审批面；外层工具轮的 abort 信号未接线（timeout 兜底；signal 链路归
- * S3 透传批）。
+ * 兜住审批面；pendingNamespaces/executePending（pi-codemode 1.9+，脚本直调
+ * 未物化 deferred MCP 工具自动等待）尚未接线——需跨装配层注入 onDiscover，归
+ * 独立批次。
  */
 
 /** 沙箱不可编排面（排除集——审批/编排/重型副作用语义不进脚本）：
@@ -141,7 +146,7 @@ export function createCodemodeTool(deps: CodemodeToolDeps): AgentHarnessTool<Exe
       },
       required: ["code"],
     } as never,
-    async execute(_toolCallId, params, _onUpdate, context): Promise<AgentToolResult<unknown>> {
+    async execute(_toolCallId, params, _onUpdate, context, _invocation, chordContext): Promise<AgentToolResult<unknown>> {
       const { code } = params as { code: string };
       // 沙箱工具面 = 注册表现值 − 排除集（MCP 增量工具即时可见；排除集见上）
       const surface = deps.getTools().filter((tool) => !CODEMODE_SANDBOX_EXCLUSIONS.has(tool.name));
@@ -174,7 +179,11 @@ export function createCodemodeTool(deps: CodemodeToolDeps): AgentHarnessTool<Exe
         workerUrl: resolveCodemodeWorkerUrl(),
       });
       try {
-        const result = await sandbox.execute(code);
+        // 外层轮 abort 接线（第 6 参 chord Context）：signal 进入沙箱后与超时/
+        // 终止合并，经嵌套桥下发到在飞嵌套调用
+        const result = await sandbox.execute(code, {
+          ...(chordContext.abortSignal !== undefined ? { signal: chordContext.abortSignal } : {}),
+        });
         // 输出条目即 pi-ai content 形状（text/image），原样回填
         const content = [...result.output] as never as AgentToolResult<unknown>["content"];
         if (result.ok && result.value !== undefined) {

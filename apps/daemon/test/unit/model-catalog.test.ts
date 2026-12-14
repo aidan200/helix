@@ -471,6 +471,49 @@ describe("modelsView / resolveModel（引擎装配面）", () => {
     expect(captured[0]).toEqual(["openai-codex", "oauth", interaction, loginOptions]);
     expect((captured[0] as unknown[])[3]).toBe(loginOptions); // 同引用（非拷贝/非 undefined）
   });
+
+  test("modelsView() 对原型链底座（真 builtinModels）透传方法 this 绑定底座——不得因 Object.create 委托丢私有状态", async () => {
+    // 防回归：modelsView() 若改成 Object.create(base) 原型委托而不 bind，
+    // view.getProviders() 调用时 this = view，pi-ai Models 内部 this.#private 读不到 → 炸。
+    // 透传面全参 + this 双维度钉死：用真 builtinModels（原型链实例）而非 fakeModels 字面量。
+    const realBase = builtinModels();
+    expect(Object.getPrototypeOf(realBase)).not.toBe(Object.prototype); // 确认是原型链实例
+    const catalog = new ModelCatalog({ models: realBase, providers: [] });
+    const view = catalog.modelsView();
+    // getProviders / getProvider / getAllModels / checkAuth：全参透传 + this=base
+    const providers = view.getProviders();
+    expect(providers.length).toBeGreaterThan(5);
+    expect(view.getProvider("anthropic")?.id).toBe("anthropic");
+    expect(view.getProvider("no-such-provider")).toBeUndefined();
+    const all = view.getAllModels("anthropic");
+    expect(all.length).toBeGreaterThan(0);
+    expect(view.getAllModels("no-such")).toEqual([]);
+    // checkAuth 未配置 → undefined（不抛即证 this 正确：内部读 credentials/authContext）
+    expect(await view.checkAuth("anthropic")).toBeUndefined();
+    // 合并读面覆写仍生效（原型委托不吞覆写）
+    expect(view.getModel("anthropic", "no-such-model")).toBeUndefined();
+  });
+
+  test("modelsView() 不漏透传：Models 接口方法全集在视图上均可调用（新增方法自动跟随上游）", () => {
+    // 防回归：旧实现手写 20+ 行透传，上游新增方法就静默丢一个（login 丢第四参回源模式；
+    // 实测旧实现漏 setProvider/deleteProvider/clearProviders 等 MutableModels 面）。
+    // 判别器 = Models 接口公开方法名清单（契约锚，与 pi-ai Models/MutableModels 接口对齐；
+    // 上游加方法时此清单跟 typecheck 一起更新——漏了测试红）。
+    const INTERFACE_METHODS = [
+      "getProviders", "getProvider", "getModels", "getModel", "getModelsOfType", "getModelOfType", "getAllModels",
+      "refresh", "checkAuth", "getAvailable", "getAvailableOfType", "getAllAvailable", "getAuth", "login", "logout",
+      "stream", "complete", "streamSimple", "completeSimple", "streamDeferred", "fetchDeferred", "cancelDeferred",
+      "generateImages", "classify",
+      // MutableModels（三方平台活注册面：CustomProviderRegistry 经 modelsView 外的 base 调用，
+      // 但视图类型若扩展为 MutableModels 时不得静默缺方法）
+      "setProvider", "deleteProvider", "clearProviders",
+    ] as const;
+    const catalog = new ModelCatalog({ models: builtinModels(), providers: [] });
+    const view = catalog.modelsView() as unknown as Record<string, unknown>;
+    for (const name of INTERFACE_METHODS) {
+      expect(typeof view[name]).toBe("function");
+    }
+  });
 });
 
 // ── thinking 批②（AD-4②，T1.3）：CatalogModel 防腐能力位映射（snapshot() 单点） ──
